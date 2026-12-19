@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#080b0f" />
   <title>Math Ninja — Сумма и Клинок</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+  <style>
+    /* Критический стиль против FOUC и старого кэша */
+    html,body{margin:0;height:100%;overflow:hidden;background:#070a10;color:#f4ecde}
+    #gameCanvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+    .overlay:not(.is-open){opacity:0;pointer-events:none}
+    .hud.is-hidden{opacity:0;pointer-events:none}
+  </style>
 </head>
 <body data-phase="menu">
   <canvas id="gameCanvas" aria-label="Игровое поле Math Ninja"></canvas>
@@ -79,7 +86,7 @@
     <!-- Трей сюрикенов -->
     <div class="tray-wrap">
       <div id="tray" class="tray" role="listbox" aria-label="Сюрикены с ответами"></div>
-      <div class="tray-hint">Клик по полю — бросок · Колёсико / 1–8 — выбор · ПКМ по клинку — сброс</div>
+      <div class="tray-hint">Клик по цели — бросок · 1–8 / ←→ / колесо — выбор · ПКМ — сброс</div>
     </div>
 
     <!-- Панель Кузницы (крафт) -->
@@ -177,9 +184,10 @@
 
       <div id="helpDrawer" class="help-drawer">
         <div class="help-grid">
-          <span class="kbd">Клик / Space</span><span>Бросок выбранного сюрикена по линии прицела</span>
-          <span class="kbd">1–8 / Колёсико</span><span>Выбор сюрикена в трее (ПКМ — сбросить)</span>
+          <span class="kbd">Клик / Space</span><span>Бросок выбранного сюрикена (с упреждением по движущейся цели!)</span>
+          <span class="kbd">1–8 / ←→ / Колесо</span><span>Выбор сюрикена в трее (ПКМ — сбросить лишний)</span>
           <span class="kbd">Q / W / E → A / S</span><span>Кузница: <b>цифра → знак → цифра</b> = кованый клинок (×1.5 очков)</span>
+          <span class="kbd">Артефакты</span><span><b style="color:#76f0cc">Лотос</b> (+1 жизнь) · <b style="color:#b8e4ff">Веер</b> (заморозка) · <b style="color:#ff666c">Катана</b> (срез врага)</span>
           <span class="kbd">Shift</span><span>Фокус-клинок: замедляет врагов после серии из 3 попаданий</span>
           <span class="kbd">P / Esc · M · R</span><span>Пауза (или отмена кузницы) · Звук · Заново</span>
         </div>
@@ -247,6 +255,6 @@
     </div>
   </section>
 
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/main.js?v=3"></script>
 </body>
 </html>

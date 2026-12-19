@@ -126,7 +126,7 @@ export class GameUI {
         `<circle class="hub" cx="32" cy="32" r="14"/>` +
         `</svg>` +
         `<span class="shuriken-val"></span>` +
-        `<span class="shuriken-key">${i + 1}</span>`;
+        `<kbd class="shuriken-key" aria-hidden="true">${i + 1}</kbd>`;
       btn.dataset.slotIndex = String(i);
       btn.addEventListener('click', () => {
         const id = Number(btn.dataset.sid || 0);

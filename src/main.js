@@ -140,9 +140,17 @@ window.addEventListener('keydown', (e) => {
 
   if (game.phase !== 'playing') return;
 
-  // Выбор сюрикена по слотам 1..8
+  // Выбор сюрикена по слотам 1..8 или стрелкам
   if (e.key >= '1' && e.key <= '8') {
     game.selectShurikenByIndex(Number(e.key) - 1);
+    return;
+  }
+  if (e.key === 'ArrowLeft') {
+    game.cycleShuriken(-1);
+    return;
+  }
+  if (e.key === 'ArrowRight') {
+    game.cycleShuriken(1);
     return;
   }
 
