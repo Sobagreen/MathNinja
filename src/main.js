@@ -16,11 +16,11 @@ const persist = () => saveStore(store);
 
 ui = new GameUI({
   onSelectMode: (modeId) => {
-    sound.uiClick();
+    sound.modeSwitch();
     game.setMode(modeId);
   },
   onSelectDiff: (diffId) => {
-    sound.uiClick();
+    sound.modeSwitch();
     game.setDifficulty(diffId);
   },
   onStart: () => game.startRun(),
@@ -45,8 +45,6 @@ ui = new GameUI({
   onActivateFocus: () => game.activateFocus(),
   onSelectShuriken: (id) => game.selectShurikenById(id),
   onDiscardShuriken: (id) => game.discardShurikenById(id),
-  onCraftDigit: (idx) => game.craftClickDigit(idx),
-  onCraftOp: (idx) => game.craftClickOp(idx),
   onUiClick: () => sound.uiClick(),
 });
 
@@ -121,9 +119,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Пауза / отмена выбора в кузнице
+  // Пауза
   if (e.key === 'Escape') {
-    if (game.phase === 'playing' && game.craftCancel()) return;
     if (game.phase === 'playing' || game.phase === 'paused') game.togglePause();
     return;
   }
@@ -167,12 +164,6 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Кузница: Q/W/E — цифры, A/S — операции
-  if (k === 'q') game.craftClickDigit(0);
-  else if (k === 'w') game.craftClickDigit(1);
-  else if (k === 'e') game.craftClickDigit(2);
-  else if (k === 'a') game.craftClickOp(0);
-  else if (k === 's') game.craftClickOp(1);
 });
 
 // Android: аппаратная кнопка «Назад». В браузере плагина нет — блок пропускается.

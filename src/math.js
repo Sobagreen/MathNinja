@@ -1,5 +1,3 @@
-import { GAME_CONFIG } from './constants.js';
-
 export const rand = (a, b) => Math.random() * (b - a) + a;
 export const randi = (a, b) => Math.floor(rand(a, b + 1));
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -9,12 +7,16 @@ const fmtMinus = (v) => (v < 0 ? `− ${Math.abs(v)}` : `+ ${v}`);
 /**
  * Генерирует чистую, приятную задачу для устного счёта без повторов.
  * На easy/normal все ответы гарантированно укладываются в [-9..99],
- * на master — до 125 (всегда строго меньше forgeCap).
+ * на master — до 125.
  */
+// Новые виды врагов решают задачи тех же сложностей, что и базовые
+const PROBLEM_KIND = { yurei: 'basic', tengu: 'swift', kappa: 'elite', sage: 'lotus' };
+
 export function generateProblem({ tier, wave, difficulty, recentExprs }) {
   const maxAns = difficulty === 'master' ? 125 : difficulty === 'easy' ? 48 : 89;
+  const kind = PROBLEM_KIND[tier] || tier;
   for (let attempt = 0; attempt < 24; attempt++) {
-    const p = buildRawProblem(tier, wave, difficulty);
+    const p = buildRawProblem(kind, wave, difficulty);
     if (
       Number.isInteger(p.answer) &&
       p.answer >= -9 &&
@@ -29,12 +31,26 @@ export function generateProblem({ tier, wave, difficulty, recentExprs }) {
   return { expr: `${fallbackA} + ${fallbackB}`, sub: '', answer: fallbackA + fallbackB, tag: 'СУММА' };
 }
 
+/**
+ * Простые задачи бонуса «Ясность»: однозначные слагаемые (1 + 1, 3 + 2 …).
+ * Ответы всегда от 2 до 10, поэтому их можно устно решить за долю секунды.
+ */
+export function generateClarityProblem(recentExprs = []) {
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const a = randi(1, 5);
+    const b = randi(1, 5);
+    const expr = `${a} + ${b}`;
+    if (!recentExprs.includes(expr)) return { expr, sub: '', answer: a + b, tag: 'ЯСНО' };
+  }
+  return { expr: '1 + 1', sub: '', answer: 2, tag: 'ЯСНО' };
+}
+
 function buildRawProblem(tier, wave, difficulty) {
   const isEasy = difficulty === 'easy';
   const isMaster = difficulty === 'master';
 
-  // Артефакты (Лотос / Лёд / Катана) — быстрые, яркие задачи
-  if (tier === 'lotus' || tier === 'frost' || tier === 'slash') {
+  // Артефакты (Лотос / Лёд / Катана / Ясность) — быстрые, яркие задачи
+  if (tier === 'lotus' || tier === 'frost' || tier === 'slash' || tier === 'sage') {
     const roll = Math.random();
     if (roll < 0.45) {
       const a = randi(3, isEasy ? 12 : 22);
@@ -189,55 +205,4 @@ function buildRawProblem(tier, wave, difficulty) {
   ];
   const pick = trig[randi(0, trig.length - 1)];
   return { expr: pick.expr, sub: '', answer: pick.answer, tag: 'ТРИГ' };
-}
-
-export function evalCraftOp(a, op, b) {
-  if (op === '+') return a + b;
-  if (op === '−' || op === '-') return a - b;
-  return a * b;
-}
-
-function findPairFor(target) {
-  const candidates = [];
-  for (let a = 0; a <= 9; a++) {
-    for (let b = 0; b <= 9; b++) {
-      if (a + b === target) candidates.push([a, '+', b]);
-      if (a - b === target) candidates.push([a, '−', b]);
-      if (a * b === target) candidates.push([a, '×', b]);
-    }
-  }
-  if (!candidates.length) return null;
-  return candidates[randi(0, candidates.length - 1)];
-}
-
-export function rollForgeOffer(targetAnswers = []) {
-  const opsPool = GAME_CONFIG.forgeOps;
-  const digits = [randi(0, 9), randi(0, 9), randi(0, 9)];
-  const ops = [opsPool[randi(0, opsPool.length - 1)], opsPool[randi(0, opsPool.length - 1)]];
-
-  if (targetAnswers.length > 0 && Math.random() < GAME_CONFIG.forgeSmartProb) {
-    const shuffled = [...targetAnswers].sort(() => Math.random() - 0.5);
-    for (const ans of shuffled) {
-      const pair = findPairFor(ans);
-      if (pair) {
-        const [a, op, b] = pair;
-        const slots = [0, 1, 2];
-        const i1 = slots.splice(randi(0, slots.length - 1), 1)[0];
-        const i2 = slots.splice(randi(0, slots.length - 1), 1)[0];
-        const i3 = slots[0];
-        digits[i1] = a;
-        digits[i2] = b;
-        digits[i3] = randi(0, 9);
-        const opIdx = randi(0, 1);
-        ops[opIdx] = op;
-        ops[1 - opIdx] = opsPool[(opsPool.indexOf(op) + 1 + randi(0, 1)) % opsPool.length];
-        return { digits, ops, solvableFor: ans };
-      }
-    }
-  }
-
-  if (ops[0] === ops[1]) {
-    ops[1] = opsPool[(opsPool.indexOf(ops[0]) + 1 + randi(0, 1)) % opsPool.length];
-  }
-  return { digits, ops, solvableFor: null };
 }

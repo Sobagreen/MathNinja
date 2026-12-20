@@ -1,4 +1,47 @@
-import { PALETTE, TIER_META } from './constants.js';
+import { PALETTE, TIER_META, isArtifactTier } from './constants.js';
+
+// Палитры времени суток: неба, луны и горных хребтов. Смена плавная (кросс-фейд).
+const THEMES = {
+  night: {
+    sky: ['#070b14', '#101a2a', '#1e2433', '#31212a'],
+    moonGlow: 'moon',
+    moonA: 'rgba(255, 246, 224, 0.34)',
+    moonB: 'rgba(244, 214, 178, 0.20)',
+    far: '#1a2030',
+    near: '#131824',
+    ridge: '#0c1018',
+    floor: ['#1a1416', '#121015', '#07090d'],
+    starAlpha: 1,
+  },
+  dusk: {
+    sky: ['#170d20', '#3a1d30', '#74303a', '#b9584a'],
+    moonGlow: 'lantern',
+    moonA: 'rgba(255, 210, 170, 0.46)',
+    moonB: 'rgba(244, 160, 120, 0.22)',
+    far: '#2a1a2c',
+    near: '#1f1426',
+    ridge: '#150d18',
+    floor: ['#22141a', '#170f14', '#0a070a'],
+    starAlpha: 0.3,
+  },
+  dawn: {
+    sky: ['#102330', '#27434e', '#6f8f86', '#d8c397'],
+    moonGlow: 'moon',
+    moonA: 'rgba(236, 246, 240, 0.36)',
+    moonB: 'rgba(190, 230, 214, 0.2)',
+    far: '#1b2e36',
+    near: '#152529',
+    ridge: '#0d1a1e',
+    floor: ['#1a1f1d', '#131816', '#080b0a'],
+    starAlpha: 0.45,
+  },
+};
+
+const easeOutBack = (x) => {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2;
+};
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -21,6 +64,9 @@ export class SpriteRenderer {
     };
     this.bgCanvas = null;
     this.bgKey = '';
+    this.theme = 'night';
+    this.prevBg = null;
+    this.fadeT = 1;
     this.stars = this._genStars(54);
     this.clouds = [
       { x: 0.14, y: 0.22, w: 210, h: 24, speed: 6 },
@@ -28,6 +74,29 @@ export class SpriteRenderer {
       { x: 0.36, y: 0.33, w: 190, h: 20, speed: 8 },
       { x: 0.85, y: 0.29, w: 170, h: 18, speed: 5.2 },
     ];
+  }
+
+  // Смена времени суток: старый фон остаётся и растворяется над новым (~2.2 с)
+  setTheme(name) {
+    if (!THEMES[name] || name === this.theme) return;
+    this.prevBg = this.bgCanvas;
+    this.fadeT = 0;
+    this.theme = name;
+  }
+
+  stepFade(dtSec) {
+    if (this.fadeT >= 1) return;
+    this.fadeT = Math.min(1, this.fadeT + dtSec / 2.2);
+    if (this.fadeT >= 1) this.prevBg = null;
+  }
+
+  drawFade(ctx, w, h) {
+    if (!this.prevBg || this.fadeT >= 1) return;
+    const k = this.fadeT * this.fadeT * (3 - 2 * this.fadeT);
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.drawImage(this.prevBg, 0, 0, w, h);
+    ctx.restore();
   }
 
   _genStars(count) {
@@ -84,20 +153,21 @@ export class SpriteRenderer {
   }
 
   ensureBackground(w, h, dpr, defenseY, highQuality) {
-    const key = `${w}x${h}@${dpr}:${Math.round(defenseY)}:${highQuality ? 1 : 0}`;
+    const key = `${w}x${h}@${dpr}:${Math.round(defenseY)}:${highQuality ? 1 : 0}:${this.theme}`;
     if (this.bgCanvas && this.bgKey === key) return this.bgCanvas;
     this.bgKey = key;
 
     const c = makeCanvas(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)));
     const ctx = c.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const th = THEMES[this.theme] || THEMES.night;
 
     // 1. Богатый ночной градиент с тёплым рубиновым горизонтом
     const sky = ctx.createLinearGradient(0, 0, 0, defenseY);
-    sky.addColorStop(0, '#070b14');
-    sky.addColorStop(0.38, '#101a2a');
-    sky.addColorStop(0.72, '#1e2433');
-    sky.addColorStop(1, '#31212a');
+    sky.addColorStop(0, th.sky[0]);
+    sky.addColorStop(0.38, th.sky[1]);
+    sky.addColorStop(0.72, th.sky[2]);
+    sky.addColorStop(1, th.sky[3]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
 
@@ -105,7 +175,7 @@ export class SpriteRenderer {
     const moonR = Math.max(66, Math.min(138, Math.min(w, h) * 0.165));
     const moonX = w * 0.5;
     const moonY = Math.max(moonR + 40, h * 0.28);
-    ctx.drawImage(this.glows.moon, moonX - moonR * 2.8, moonY - moonR * 2.8, moonR * 5.6, moonR * 5.6);
+    ctx.drawImage(this.glows[th.moonGlow], moonX - moonR * 2.8, moonY - moonR * 2.8, moonR * 5.6, moonR * 5.6);
 
     ctx.save();
     const moonGrad = ctx.createRadialGradient(
@@ -116,8 +186,8 @@ export class SpriteRenderer {
       moonY,
       moonR
     );
-    moonGrad.addColorStop(0, 'rgba(255, 246, 224, 0.34)');
-    moonGrad.addColorStop(0.55, 'rgba(244, 214, 178, 0.20)');
+    moonGrad.addColorStop(0, th.moonA);
+    moonGrad.addColorStop(0.55, th.moonB);
     moonGrad.addColorStop(1, 'rgba(232, 92, 92, 0.09)');
     ctx.fillStyle = moonGrad;
     ctx.beginPath();
@@ -154,9 +224,9 @@ export class SpriteRenderer {
     ctx.restore();
 
     // 3. Многослойные горные хребты
-    this._drawMountainLayer(ctx, w, h, h * 0.64, 58, '#1a2030', 0.62, 1.1);
+    this._drawMountainLayer(ctx, w, h, h * 0.64, 58, th.far, 0.62, 1.1);
     this._drawFogBand(ctx, w, h * 0.61, h * 0.16, 'rgba(244, 222, 200, 0.06)');
-    this._drawMountainLayer(ctx, w, h, h * 0.72, 46, '#131824', 0.85, 2.7);
+    this._drawMountainLayer(ctx, w, h, h * 0.72, 46, th.near, 0.85, 2.7);
 
     // 4. Ворота Тории на среднем плане (узнаваемый японский силуэт!)
     const toriiX = Math.min(w - 78, w * 0.82);
@@ -170,13 +240,13 @@ export class SpriteRenderer {
 
     // 6. Ближний туман и хребет
     this._drawFogBand(ctx, w, h * 0.71, h * 0.15, 'rgba(244, 236, 222, 0.05)');
-    this._drawMountainLayer(ctx, w, h, defenseY - 10, 20, '#0c1018', 0.96, 4.3);
+    this._drawMountainLayer(ctx, w, h, defenseY - 10, 20, th.ridge, 0.96, 4.3);
 
     // 8. Деревянная терраса додзё с перспективными досками
     const floorGrad = ctx.createLinearGradient(0, defenseY, 0, h);
-    floorGrad.addColorStop(0, '#1a1416');
-    floorGrad.addColorStop(0.28, '#121015');
-    floorGrad.addColorStop(1, '#07090d');
+    floorGrad.addColorStop(0, th.floor[0]);
+    floorGrad.addColorStop(0.28, th.floor[1]);
+    floorGrad.addColorStop(1, th.floor[2]);
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, defenseY, w, h - defenseY);
 
@@ -259,7 +329,7 @@ export class SpriteRenderer {
     for (let i = 0; i < this.stars.length; i++) {
       const st = this.stars[i];
       const twinkle = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(timeSec * 1.4 + st.phase));
-      ctx.globalAlpha = twinkle;
+      ctx.globalAlpha = twinkle * (THEMES[this.theme] || THEMES.night).starAlpha;
       ctx.fillStyle = PALETTE.ivory;
       ctx.beginPath();
       ctx.arc(st.u * w, st.v * h, st.r, 0, Math.PI * 2);
@@ -424,23 +494,34 @@ export class SpriteRenderer {
     const meta = TIER_META[t.tier];
     const r = t.r;
     const hitFlash = t.hitFlash > 0 ? Math.min(1, t.hitFlash / 0.16) : 0;
-    const isArtifact = t.tier === 'lotus' || t.tier === 'frost' || t.tier === 'slash';
+    const isArtifact = isArtifactTier(t.tier);
 
     ctx.save();
     ctx.translate(t.x, t.y);
 
+    // Появление (выпрыгивает с лёгким перехлёстом), дыхание и пульс при смене примера
+    const age = (simTime - t.spawnedAt) / 1000;
+    const intro = age >= 0 && age < 0.42 ? easeOutBack(age / 0.42) : 1;
+    const popAge = (simTime - (t.morphPopAt ?? -1e9)) / 1000;
+    const pop = popAge >= 0 && popAge < 0.4 ? 1 + 0.14 * Math.sin((popAge / 0.4) * Math.PI) : 1;
+    const breath = isArtifact ? 1 : 1 + Math.sin(simTime * 0.0042 + t.phase) * 0.025;
+    const sc = Math.max(0.001, intro) * pop * breath;
+    ctx.scale(sc, sc);
+
     // Мягкий ореол под моделью
-    const glowKey = frozen
-      ? 'ice'
-      : t.tier === 'lotus'
-        ? 'jade'
-        : t.tier === 'frost'
-          ? 'ice'
-          : t.tier === 'elite' || t.tier === 'boss'
-            ? 'gold'
-            : t.tier === 'swift'
-              ? 'steel'
-              : 'vermilion';
+    const GLOW_BY_TIER = {
+      lotus: 'jade',
+      frost: 'ice',
+      slash: 'vermilion',
+      sage: 'gold',
+      elite: 'gold',
+      boss: 'gold',
+      swift: 'steel',
+      tengu: 'steel',
+      yurei: 'ice',
+      kappa: 'jade',
+    };
+    const glowKey = frozen ? 'ice' : GLOW_BY_TIER[t.tier] || 'vermilion';
     const glowSize = r * (t.tier === 'boss' ? 4.4 : 3.4);
     ctx.globalAlpha = isLocked ? 0.96 : 0.72 + (t.dangerPulse || 0) * 0.24;
     ctx.drawImage(this.glows[glowKey], -glowSize / 2, -glowSize / 2, glowSize, glowSize);
@@ -456,9 +537,19 @@ export class SpriteRenderer {
       );
     }
 
-    // Отрисовка уникальной модели
+    // Отрисовка уникальной модели (призрак Юрэй мерцает полупрозрачностью)
+    ctx.save();
+    if (t.tier === 'yurei') ctx.globalAlpha = 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(simTime * 0.0045 + t.phase));
     if (t.tier === 'boss') {
       this._drawShogunModel(ctx, r, t, simTime, uiScale);
+    } else if (t.tier === 'yurei') {
+      this._drawYureiModel(ctx, r, simTime, uiScale);
+    } else if (t.tier === 'tengu') {
+      this._drawTenguModel(ctx, r, simTime, uiScale);
+    } else if (t.tier === 'kappa') {
+      this._drawKappaModel(ctx, r, t, simTime, uiScale);
+    } else if (t.tier === 'sage') {
+      this._drawSageModel(ctx, r, simTime, uiScale);
     } else if (t.tier === 'elite') {
       this._drawOniModel(ctx, r, simTime, uiScale);
     } else if (t.tier === 'swift') {
@@ -472,6 +563,7 @@ export class SpriteRenderer {
     } else {
       this._drawKabutoModel(ctx, r, simTime, uiScale);
     }
+    ctx.restore();
 
     // Ледяная аура при заморозке
     if (frozen && !isArtifact) {
@@ -500,7 +592,12 @@ export class SpriteRenderer {
     ctx.font = `800 ${Math.max(9, Math.round(10 * uiScale))}px "Inter", "Segoe UI", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const lblText = t.tier === 'boss' ? `СЁГУН · ${t.hp}/${t.maxHp}` : meta.label;
+    const lblText =
+      t.tier === 'boss'
+        ? `СЁГУН · ${t.hp}/${t.maxHp}`
+        : t.tier === 'kappa' && t.maxHp > 1
+          ? `КАППА · ${t.hp}/${t.maxHp}`
+          : meta.label;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(7, 10, 16, 0.9)';
     ctx.strokeText(lblText, 0, labelY);
@@ -999,6 +1096,165 @@ export class SpriteRenderer {
     ctx.restore();
   }
 
+  // ------- ЮРЭЙ: призрак в капюшоне, мерцает и тянет вуаль -------
+  _drawYureiModel(ctx, r, simTime, uiScale) {
+    const s = r / 34;
+    const t = simTime * 0.004;
+    // Вуаль-хвост из трёх слоёв
+    for (let i = 0; i < 3; i++) {
+      ctx.globalAlpha = 0.2 - i * 0.05;
+      ctx.fillStyle = PALETTE.iceBright;
+      const yy = r * (0.5 + i * 0.4);
+      const w = r * (0.85 - i * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(-w, r * 0.2);
+      ctx.quadraticCurveTo(-w * 0.3 + Math.sin(t + i) * 5 * s, yy, 0, yy + r * 0.25);
+      ctx.quadraticCurveTo(w * 0.3 + Math.cos(t + i) * 5 * s, yy, w, r * 0.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Тело-капюшон с ледяным градиентом
+    const g = ctx.createRadialGradient(0, -r * 0.2, r * 0.1, 0, 0, r);
+    g.addColorStop(0, PALETTE.iceBright);
+    g.addColorStop(0.55, 'rgba(114, 200, 255, 0.45)');
+    g.addColorStop(1, 'rgba(31, 83, 120, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.85, r * 0.55);
+    ctx.quadraticCurveTo(-r * 0.95, -r * 0.9, 0, -r * 1.0);
+    ctx.quadraticCurveTo(r * 0.95, -r * 0.9, r * 0.85, r * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    // Пустое лицо с двумя светящимися точками-глазами
+    ctx.fillStyle = '#0a1420';
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.2, r * 0.42, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const blink = 0.55 + 0.45 * Math.sin(simTime * 0.009);
+    ctx.fillStyle = `rgba(184, 228, 255, ${blink.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.16, -r * 0.24, r * 0.07, r * 0.13, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.16, -r * 0.24, r * 0.07, r * 0.13, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ------- ТЭНГУ: демон-ворон с длинным носом, быстро машет крыльями -------
+  _drawTenguModel(ctx, r, simTime, uiScale) {
+    const s = r / 30;
+    const flap = Math.sin(simTime * 0.03 + r) * 0.55;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.rotate(-0.2 + flap);
+      ctx.fillStyle = '#17202c';
+      ctx.strokeStyle = PALETTE.steel;
+      ctx.lineWidth = 1 * uiScale;
+      ctx.beginPath();
+      ctx.moveTo(6 * s, -6 * s);
+      ctx.lineTo(42 * s, -22 * s);
+      ctx.lineTo(34 * s, -4 * s);
+      ctx.lineTo(44 * s, 4 * s);
+      ctx.lineTo(14 * s, 10 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Лицо: красная маска
+    ctx.fillStyle = '#b8403c';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.52, r * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Длинный нос вверх
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.beginPath();
+    ctx.moveTo(-3 * s, -r * 0.3);
+    ctx.lineTo(0, -r * 1.28);
+    ctx.lineTo(3 * s, -r * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    // Золотые узкие глаза
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.fillRect(-r * 0.36, -r * 0.14, r * 0.26, r * 0.07);
+    ctx.fillRect(r * 0.1, -r * 0.14, r * 0.26, r * 0.07);
+  }
+
+  // ------- КАППА: речной панцирь, двойной удар; каждая трещина видна -------
+  _drawKappaModel(ctx, r, t, simTime, uiScale) {
+    const s = r / 45;
+    // Волны вокруг
+    for (let i = 0; i < 2; i++) {
+      const k = (simTime * 0.0012 + i * 0.5) % 1;
+      ctx.globalAlpha = (1 - k) * 0.45;
+      ctx.strokeStyle = PALETTE.iceBright;
+      ctx.lineWidth = 1.4 * uiScale;
+      ctx.beginPath();
+      ctx.arc(0, r * 0.25, r * (1.05 + k * 0.45), 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // Голова сбоку
+    ctx.fillStyle = PALETTE.jadeDark;
+    ctx.beginPath();
+    ctx.ellipse(r * 0.82, -r * 0.1, r * 0.26, r * 0.22, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Панцирь: полусфера с шестиугольным узором
+    const shell = ctx.createLinearGradient(0, -r * 0.8, 0, r * 0.4);
+    shell.addColorStop(0, PALETTE.jadeBright);
+    shell.addColorStop(1, PALETTE.jadeDark);
+    ctx.fillStyle = shell;
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.12, r * 0.84, r * 0.7, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(7, 10, 16, 0.6)';
+    ctx.lineWidth = 1.2 * uiScale;
+    this._polygon(ctx, 6, r * 0.28);
+    ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r * 0.28, Math.sin(a) * r * 0.28);
+      ctx.stroke();
+    }
+    // Очки прочности: сколько ударов осталось
+    const pips = t.maxHp || 1;
+    for (let i = 0; i < pips; i++) {
+      ctx.fillStyle = i < t.hp ? PALETTE.goldBright : 'rgba(7, 10, 16, 0.8)';
+      ctx.beginPath();
+      ctx.arc((i - (pips - 1) / 2) * 9 * s, r * 0.5, 2.6 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // ------- ЯСНОСТЬ: медальон-солнце, даёт простые примеры -------
+  _drawSageModel(ctx, r, simTime, uiScale) {
+    ctx.save();
+    ctx.rotate(simTime * 0.0016);
+    ctx.strokeStyle = PALETTE.goldBright;
+    ctx.lineWidth = 2 * uiScale;
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 * i) / 8;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
+      ctx.lineTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15);
+      ctx.stroke();
+    }
+    ctx.restore();
+    const g = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 0.8);
+    g.addColorStop(0, PALETTE.goldBright);
+    g.addColorStop(1, PALETTE.gold);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   drawFlyingShuriken(ctx, f, uiScale) {
     if (f.trail && f.trail.length > 1) {
       ctx.save();
@@ -1007,8 +1263,8 @@ export class SpriteRenderer {
         const p0 = f.trail[i - 1];
         const p1 = f.trail[i];
         const t = i / f.trail.length;
-        ctx.globalAlpha = t * (f.crafted ? 0.62 : 0.38);
-        ctx.strokeStyle = f.crafted ? PALETTE.goldBright : PALETTE.ivorySoft;
+        ctx.globalAlpha = t * 0.38;
+        ctx.strokeStyle = PALETTE.ivorySoft;
         ctx.lineWidth = t * f.r * 0.58;
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -1022,13 +1278,13 @@ export class SpriteRenderer {
     ctx.translate(f.x, f.y);
 
     const gSize = f.r * 3.6;
-    ctx.globalAlpha = f.crafted ? 0.9 : 0.5;
-    ctx.drawImage(this.glows[f.crafted ? 'gold' : 'steel'], -gSize / 2, -gSize / 2, gSize, gSize);
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(this.glows.steel, -gSize / 2, -gSize / 2, gSize, gSize);
     ctx.globalAlpha = 1;
 
     ctx.save();
     ctx.rotate(f.rot);
-    this._drawShurikenBlades(ctx, f.r * 1.22, f.crafted);
+    this._drawShurikenBlades(ctx, f.r * 1.22);
     ctx.restore();
 
     const fs = Math.max(11, Math.round(13.5 * uiScale));
@@ -1039,17 +1295,17 @@ export class SpriteRenderer {
     ctx.beginPath();
     ctx.arc(0, 0, f.r * 0.58, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = f.crafted ? PALETTE.goldBright : PALETTE.steelBright;
+    ctx.strokeStyle = PALETTE.steelBright;
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = f.crafted ? PALETTE.goldBright : PALETTE.ivory;
+    ctx.fillStyle = PALETTE.ivory;
     ctx.fillText(String(f.value), 0, 0.5);
 
     ctx.restore();
   }
 
-  _drawShurikenBlades(ctx, r, crafted) {
-    const spikes = crafted ? 6 : 4;
+  _drawShurikenBlades(ctx, r) {
+    const spikes = 4;
     const inner = r * 0.36;
     const step = (Math.PI * 2) / spikes;
     for (let i = 0; i < spikes; i++) {
@@ -1061,7 +1317,7 @@ export class SpriteRenderer {
       const rightX = Math.cos(a + step * 0.3) * inner;
       const rightY = Math.sin(a + step * 0.3) * inner;
 
-      ctx.fillStyle = crafted ? PALETTE.goldBright : PALETTE.steelBright;
+      ctx.fillStyle = PALETTE.steelBright;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(tipX, tipY);
@@ -1069,7 +1325,7 @@ export class SpriteRenderer {
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = crafted ? PALETTE.goldDark : '#3d4c5e';
+      ctx.fillStyle = '#3d4c5e';
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(tipX, tipY);
@@ -1128,7 +1384,9 @@ export class SpriteRenderer {
     }
 
     ctx.save();
-    ctx.translate(x, y + recoil * 5 * s);
+    // Лёгкое дыхание: фигура чуть покачивается, пока ждёт броска
+    const bob = Math.sin(simTime * 0.0028) * 1.1 * s;
+    ctx.translate(x, y + recoil * 5 * s + bob);
     const lean = Math.max(-0.24, Math.min(0.24, Math.cos(aimAngle) * 0.25));
     ctx.rotate(lean);
 
@@ -1177,11 +1435,44 @@ export class SpriteRenderer {
 
     ctx.fillStyle = PALETTE.vermilion;
     ctx.fillRect(-19 * s, 10 * s, 38 * s, 6 * s);
+    // Концы пояса колышутся на ветру
+    for (const side of [-1, 1]) {
+      const wave = Math.sin(simTime * 0.006 + side) * 2;
+      ctx.beginPath();
+      ctx.moveTo(side * 6 * s, 16 * s);
+      ctx.quadraticCurveTo(side * (10 + wave) * s, 24 * s, side * 8 * s, 30 * s);
+      ctx.lineTo(side * 4 * s, 29 * s);
+      ctx.quadraticCurveTo(side * 5 * s, 22 * s, side * 2 * s, 16 * s);
+      ctx.closePath();
+      ctx.fillStyle = PALETTE.vermilionDark;
+      ctx.fill();
+    }
 
     // Воротник шарфа
     ctx.fillStyle = PALETTE.vermilion;
     this._roundRect(ctx, -12 * s, -15 * s, 24 * s, 8 * s, 3.5 * s);
     ctx.fill();
+
+    // Наплечники с золотой шнуровкой
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 17 * s, -9 * s);
+      ctx.rotate(side * 0.25);
+      ctx.fillStyle = '#1b2331';
+      ctx.strokeStyle = 'rgba(229, 185, 92, 0.7)';
+      ctx.lineWidth = 1 * s;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7 * s, 5.2 * s, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-5 * s, 0);
+      ctx.lineTo(5 * s, 0);
+      ctx.moveTo(-4 * s, 2.6 * s);
+      ctx.lineTo(4 * s, 2.6 * s);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 5. Голова и выразительные светящиеся глаза
     ctx.fillStyle = '#0f141c';
@@ -1192,6 +1483,16 @@ export class SpriteRenderer {
     ctx.fillStyle = focusActive ? PALETTE.jadeBright : PALETTE.ivory;
     ctx.fillRect(-5 * s + eyeShift, -22.5 * s, 3.8 * s, 2.2 * s);
     ctx.fillRect(1.5 * s + eyeShift, -22.5 * s, 3.8 * s, 2.2 * s);
+    // Глаза разгораются при серии верных ответов и во время фокуса
+    if (focusActive || combo >= 5) {
+      ctx.globalAlpha = 0.32 + 0.18 * Math.sin(simTime * 0.01);
+      ctx.fillStyle = focusActive ? PALETTE.jadeBright : PALETTE.goldBright;
+      ctx.beginPath();
+      ctx.arc(-3.1 * s + eyeShift, -21.4 * s, 4.4 * s, 0, Math.PI * 2);
+      ctx.arc(3.4 * s + eyeShift, -21.4 * s, 4.4 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
 
     // 6. Широкая коническая шляпа-каса с градиентом и плетением
     const hatGrad = ctx.createLinearGradient(0, -44 * s, 0, -22 * s);
@@ -1233,7 +1534,7 @@ export class SpriteRenderer {
       ctx.translate(hx, hy);
       ctx.save();
       ctx.rotate(simTime * 0.005);
-      this._drawShurikenBlades(ctx, 11 * s, armedShuriken.crafted);
+      this._drawShurikenBlades(ctx, 11 * s);
       ctx.restore();
 
       const bfs = Math.max(10, Math.round(11.5 * s));
@@ -1243,18 +1544,18 @@ export class SpriteRenderer {
       ctx.fillStyle = 'rgba(7, 10, 16, 0.92)';
       this._roundRect(ctx, -bw / 2, -26 * s - bh / 2, bw, bh, 4 * s);
       ctx.fill();
-      ctx.strokeStyle = armedShuriken.crafted ? PALETTE.goldBright : PALETTE.vermilionBright;
+      ctx.strokeStyle = PALETTE.vermilionBright;
       ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = armedShuriken.crafted ? PALETTE.goldBright : PALETTE.ivory;
+      ctx.fillStyle = PALETTE.ivory;
       ctx.fillText(String(armedShuriken.value), 0, -26 * s + 0.5);
       ctx.restore();
     }
   }
 
-  drawAimGuide(ctx, startX, startY, targetX, targetY, hasSelection, lockedEnemy, crafted, focusActive, simTime, uiScale) {
+  drawAimGuide(ctx, startX, startY, targetX, targetY, hasSelection, lockedEnemy, focusActive, simTime, uiScale) {
     if (!hasSelection) return;
     const endX = lockedEnemy ? lockedEnemy.x : targetX;
     const endY = lockedEnemy ? lockedEnemy.y : targetY;
@@ -1262,13 +1563,7 @@ export class SpriteRenderer {
     const dy = endY - startY;
     if (Math.hypot(dx, dy) < 26) return;
 
-    const color = focusActive
-      ? PALETTE.jadeBright
-      : lockedEnemy
-        ? PALETTE.vermilionBright
-        : crafted
-          ? PALETTE.goldBright
-          : PALETTE.ivorySoft;
+    const color = focusActive ? PALETTE.jadeBright : lockedEnemy ? PALETTE.vermilionBright : PALETTE.ivorySoft;
 
     ctx.save();
     ctx.globalAlpha = lockedEnemy ? 0.72 : 0.34;

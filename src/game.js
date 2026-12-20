@@ -1,5 +1,5 @@
-import { DIFFICULTIES, GAME_CONFIG, MODES, PALETTE, TIER_META } from './constants.js';
-import { evalCraftOp, generateProblem, rand, randi, clamp, rollForgeOffer } from './math.js';
+import { DIFFICULTIES, GAME_CONFIG, MODES, PALETTE, TIER_META, isArtifactTier } from './constants.js';
+import { generateClarityProblem, generateProblem, rand, randi, clamp } from './math.js';
 import { ParticleSystem } from './particles.js';
 import { SpriteRenderer } from './sprites.js';
 
@@ -85,7 +85,9 @@ export class MathNinjaGame {
     this.combo = 0;
     this.maxCombo = 0;
     this.wave = 1;
-    this.forgedCount = 0;
+    this.morphs = 0;
+    this.clarityRemainMs = 0;
+    this.bossMusicOn = false;
     this.bossSpawnedAt = -1;
     this.classicBossSpawned = false;
     this.spawnTimer = 0;
@@ -106,19 +108,6 @@ export class MathNinjaGame {
     this.flashAlpha = 0;
     this.flashColor = PALETTE.vermilion;
     this.slashBanner = 0;
-
-    // Крафт / Кузница (работает на simTime!)
-    this.craft = {
-      state: 'cooldown', // 'cooldown' | 'offer' | 'building'
-      digits: [0, 0, 0],
-      ops: ['+', '×'],
-      selFirst: -1,
-      selOp: -1,
-      timerMs: GAME_CONFIG.forgeCooldownMs * 0.55,
-      timerTotalMs: GAME_CONFIG.forgeCooldownMs * 0.55,
-      solvableFor: null,
-      resetPulse: false,
-    };
 
     // throttled notification counter
     this.uiDirty = true;
@@ -220,7 +209,9 @@ export class MathNinjaGame {
     this.combo = 0;
     this.maxCombo = 0;
     this.wave = 1;
-    this.forgedCount = 0;
+    this.morphs = 0;
+    this.clarityRemainMs = 0;
+    this.bossMusicOn = false;
     this.bossSpawnedAt = -1;
     this.classicBossSpawned = false;
     this.runTimeMs = 0;
@@ -240,18 +231,11 @@ export class MathNinjaGame {
     this.recoil = 0;
     this.lockedEnemyId = null;
 
-    this.craft = {
-      state: 'cooldown',
-      digits: [0, 0, 0],
-      ops: ['+', '×'],
-      selFirst: -1,
-      selOp: -1,
-      timerMs: 2200, // первая партия быстро!
-      timerTotalMs: 2200,
-      solvableFor: null,
-      resetPulse: false,
-    };
 
+    this.sprites.setTheme(this._themeForWave());
+    this._setBossMusic(false);
+    this.sound.bambooKnock();
+    this.sound.musicDuck(false);
     this.phase = 'playing';
     this.lastFrameTs = performance.now();
     this._emitWaveBanner(`ВОЛНА ${this.wave}`);
@@ -261,6 +245,8 @@ export class MathNinjaGame {
 
   returnToMenu() {
     this.phase = 'menu';
+    this._setBossMusic(false);
+    this.sprites.setTheme('night');
     this.targets = [];
     this.flying = [];
     this.shurikens = [];
@@ -276,12 +262,14 @@ export class MathNinjaGame {
   togglePause() {
     if (this.phase === 'playing') {
       this.phase = 'paused';
-      this.sound.uiClick();
+      this.sound.pauseIn();
+      this.sound.musicDuck(true);
       this._emitUI(true);
     } else if (this.phase === 'paused') {
       this.phase = 'playing';
       this.lastFrameTs = performance.now();
-      this.sound.uiClick();
+      this.sound.resumeIn();
+      this.sound.musicDuck(false);
       this._emitUI(true);
     }
   }
@@ -289,6 +277,7 @@ export class MathNinjaGame {
   pauseIfPlaying() {
     if (this.phase === 'playing') {
       this.phase = 'paused';
+      this.sound.musicDuck(true);
       this._emitUI(true);
     }
   }
@@ -402,7 +391,7 @@ export class MathNinjaGame {
 
     // Упреждающее наведение (Lead Aiming): если курсор наведён на врага — учитываем его движение!
     const locked = this.targets.find((t) => t.alive && t.id === this.lockedEnemyId);
-    const speed = GAME_CONFIG.shurikenSpeed * (s.crafted ? 1.12 : 1.0);
+    const speed = GAME_CONFIG.shurikenSpeed;
     let tx = mx;
     let ty = my;
     if (locked) {
@@ -426,7 +415,6 @@ export class MathNinjaGame {
     this.flying.push({
       id: s.id,
       value: s.value,
-      crafted: Boolean(s.crafted),
       x: sx,
       y: sy,
       prevX: sx,
@@ -442,7 +430,7 @@ export class MathNinjaGame {
     this.shotsFired++;
     this.recoil = 1;
     this.aimAngle = Math.atan2(dy, dx);
-    this.sound.throwShuriken(s.crafted);
+    this.sound.throwShuriken();
     this.uiDirty = true;
     this._emitUI(true);
   }
@@ -460,140 +448,20 @@ export class MathNinjaGame {
     this._emitUI(true);
   }
 
-  // ---------------- Кузница (Крафт) ----------------
-  craftClickDigit(idx) {
-    if (this.phase !== 'playing') return;
-    const c = this.craft;
-    if (c.state === 'offer') {
-      c.selFirst = idx;
-      c.state = 'building';
-      c.timerMs = GAME_CONFIG.forgeBuildMs;
-      c.timerTotalMs = GAME_CONFIG.forgeBuildMs;
-      this.sound.forgeStep(1);
-      this.uiDirty = true;
-      this._emitUI(true);
-    } else if (c.state === 'building') {
-      if (c.selFirst === idx) {
-        // Повторный клик по первой цифре — отмена выбора без сброса предложения!
-        c.selFirst = -1;
-        c.selOp = -1;
-        c.state = 'offer';
-        this.sound.uiClick();
-        this.uiDirty = true;
-        this._emitUI(true);
-        return;
-      }
-      if (c.selOp !== -1) {
-        const a = c.digits[c.selFirst];
-        const b = c.digits[idx];
-        const op = c.ops[c.selOp];
-        const raw = evalCraftOp(a, op, b);
-        const val = clamp(raw, -GAME_CONFIG.forgeCap, GAME_CONFIG.forgeCap);
-
-        const id = this._addOrReplaceShuriken(val, { crafted: true });
-        this.selectedId = id;
-        this.forgedCount++;
-        this.sound.forgeComplete();
-
-        const np = this.ninjaPos;
-        this.particles.spawnBurst(np.x, np.y - 16 * this.uiScale, {
-          count: 14,
-          color: PALETTE.gold,
-          accent: PALETTE.ivory,
-          speed: 170,
-          ink: false,
-        });
-        this.particles.spawnFloatText(np.x, np.y - 54 * this.uiScale, `ВЫКОВАНО: ${val}`, PALETTE.goldBright, 1.0);
-
-        this._resetCraftCooldown(false);
-        this.uiDirty = true;
-        this._emitUI(true);
-      } else {
-        // Переключаем первую цифру
-        c.selFirst = idx;
-        this.sound.forgeStep(1);
-        this.uiDirty = true;
-        this._emitUI(true);
-      }
-    }
-  }
-
-  craftClickOp(opIdx) {
-    if (this.phase !== 'playing') return;
-    const c = this.craft;
-    if (c.state === 'building' && c.selFirst !== -1) {
-      c.selOp = opIdx;
-      this.sound.forgeStep(2);
-      this.uiDirty = true;
-      this._emitUI(true);
-    }
-  }
-
-  craftCancel() {
-    const c = this.craft;
-    if (c.state === 'building') {
-      c.selFirst = -1;
-      c.selOp = -1;
-      c.state = 'offer';
-      this.sound.uiClick();
-      this.uiDirty = true;
-      this._emitUI(true);
-      return true;
-    }
-    return false;
-  }
-
-  _resetCraftCooldown(playSound = true) {
-    this.craft.state = 'cooldown';
-    this.craft.selFirst = -1;
-    this.craft.selOp = -1;
-    this.craft.timerMs = GAME_CONFIG.forgeCooldownMs;
-    this.craft.timerTotalMs = GAME_CONFIG.forgeCooldownMs;
-    this.craft.solvableFor = null;
-    this.craft.resetPulse = playSound;
-    if (playSound) this.sound.forgeReset();
-  }
-
-  _updateCraft(dtMs) {
-    const c = this.craft;
-    if (c.state === 'cooldown') {
-      c.timerMs = Math.max(0, c.timerMs - dtMs);
-      if (c.timerMs <= 0) {
-        const answers = this.targets.filter((t) => t.alive).map((t) => t.answer);
-        const offer = rollForgeOffer(answers);
-        c.digits = offer.digits;
-        c.ops = offer.ops;
-        c.solvableFor = offer.solvableFor;
-        c.selFirst = -1;
-        c.selOp = -1;
-        c.state = 'offer';
-        c.resetPulse = false;
-        this.uiDirty = true;
-      }
-    } else if (c.state === 'building') {
-      c.timerMs = Math.max(0, c.timerMs - dtMs);
-      if (c.timerMs <= 0) {
-        this._resetCraftCooldown(true);
-        this.uiDirty = true;
-      }
-    }
-  }
-
   // ---------------- Трей и анти-софтлок ----------------
-  _addOrReplaceShuriken(value, { crafted = false, retryFlash = false } = {}) {
+  _addOrReplaceShuriken(value, { retryFlash = false } = {}) {
     const id = this.nextId++;
     const payload = {
       id,
-      value: clamp(value, -GAME_CONFIG.forgeCap, GAME_CONFIG.forgeCap),
-      crafted,
+      value: clamp(value, -GAME_CONFIG.shurikenMax, GAME_CONFIG.shurikenMax),
       retryFlash,
       bornAt: this.simTime,
     };
 
     if (this.shurikens.length >= GAME_CONFIG.trayCapacity) {
-      // Стараемся не заменять выбранный, кованый или нужный для живой цели сюрикен
+      // Стараемся не заменять выбранный или нужный для живой цели сюрикен
       const needed = new Set(this.targets.filter((t) => t.alive).map((t) => t.answer));
-      let repl = this.shurikens.findIndex((s) => s.id !== this.selectedId && !s.crafted && !needed.has(s.value));
+      let repl = this.shurikens.findIndex((s) => s.id !== this.selectedId && !needed.has(s.value));
       if (repl === -1) repl = this.shurikens.findIndex((s) => s.id !== this.selectedId && !needed.has(s.value));
       if (repl === -1) repl = this.shurikens.findIndex((s) => s.id !== this.selectedId);
       if (repl === -1) repl = 0;
@@ -692,6 +560,28 @@ export class MathNinjaGame {
     return cands[randi(0, cands.length - 1)];
   }
 
+  // Обычный враг (не элитный и не быстрый): КАБУТО, а с ростом счёта — ЮРЭЙ, ТЭНГУ, КАППА
+  _pickRegularTier() {
+    const r = Math.random();
+    if (this.correct >= 6 && r < 0.1) return 'kappa';
+    if (this.correct >= 5 && r < 0.22) return 'yurei';
+    if (this.correct >= 3 && r < 0.36) return 'tengu';
+    return 'basic';
+  }
+
+  // Задача для врага: во время «Ясности» все примеры простые
+  _makeProblem(tier) {
+    if (tier !== 'boss' && this.clarityRemainMs > 0) return generateClarityProblem(this.recentExprs);
+    return generateProblem({ tier, wave: this.wave, difficulty: this.diffId, recentExprs: this.recentExprs });
+  }
+
+  // Через сколько мс нерешённый враг сменит пример (боссы и артефакты не меняются)
+  _morphInterval(tier) {
+    if (tier === 'boss' || isArtifactTier(tier)) return Infinity;
+    const waveFactor = Math.max(0.6, 1 - (this.wave - 1) * 0.04);
+    return this.diff.morphAfterMs * waveFactor;
+  }
+
   _spawnEnemy(forceTier = null) {
     const diff = this.diff;
     let tier = forceTier;
@@ -699,12 +589,16 @@ export class MathNinjaGame {
       const canSpawnArtifact =
         this.correct >= 2 &&
         this.simTime - this.lastArtifactAt >= GAME_CONFIG.artifactMinIntervalMs &&
-        !this.targets.some((t) => t.alive && (t.tier === 'lotus' || t.tier === 'frost' || t.tier === 'slash'));
+        !this.targets.some((t) => t.alive && isArtifactTier(t.tier));
 
       if (canSpawnArtifact && Math.random() < GAME_CONFIG.artifactChance) {
         const needsHeal = this.mode.maxLives !== Infinity && this.wrong > 0;
-        if (needsHeal && Math.random() < 0.48) tier = 'lotus';
-        else tier = Math.random() < 0.55 ? 'frost' : 'slash';
+        if (needsHeal && Math.random() < 0.48) {
+          tier = 'lotus';
+        } else {
+          const r = Math.random();
+          tier = r < 0.36 ? 'frost' : r < 0.7 ? 'slash' : 'sage';
+        }
         this.lastArtifactAt = this.simTime;
       } else {
         const eliteChance =
@@ -714,17 +608,12 @@ export class MathNinjaGame {
         const roll = Math.random();
         if (roll < eliteChance) tier = 'elite';
         else if (roll < eliteChance + diff.swiftChance && this.correct >= 2) tier = 'swift';
-        else tier = 'basic';
+        else tier = this._pickRegularTier();
       }
     }
 
     const meta = TIER_META[tier];
-    const prob = generateProblem({
-      tier,
-      wave: this.wave,
-      difficulty: this.diffId,
-      recentExprs: this.recentExprs,
-    });
+    const prob = this._makeProblem(tier);
     this.recentExprs.push(prob.expr);
     if (this.recentExprs.length > 7) this.recentExprs.shift();
 
@@ -738,7 +627,14 @@ export class MathNinjaGame {
     const waveSpeedMult = 1 + Math.min(0.45, (this.wave - 1) * 0.07);
     const speed = (meta.speed + rand(-2, 3)) * diff.speedMult * waveSpeedMult;
 
-    const maxHp = tier === 'boss' ? (this.modeId === 'classic' ? 2 : Math.min(3, 2 + Math.floor(this.wave / 4))) : 1;
+    const maxHp =
+      tier === 'boss'
+        ? this.modeId === 'classic'
+          ? 2
+          : Math.min(3, 2 + Math.floor(this.wave / 4))
+        : tier === 'kappa'
+          ? GAME_CONFIG.kappaHp
+          : 1;
 
     const enemy = {
       id: this.nextId++,
@@ -763,10 +659,15 @@ export class MathNinjaGame {
       hitFlash: 0,
       dangerPulse: 0,
       spawnedAt: this.simTime,
+      morphLeftMs: this._morphInterval(tier),
+      morphPopAt: -1000,
     };
 
     this.targets.push(enemy);
     this._ensureAnswerFor(enemy);
+
+    if (tier === 'tengu') this.sound.tenguCaw();
+    else if (tier === 'yurei') this.sound.yureiWhisper();
 
     if (tier === 'boss') {
       this._emitWaveBanner('СЁГУН ПРИБЛИЖАЕТСЯ');
@@ -782,11 +683,28 @@ export class MathNinjaGame {
     if (newWave > this.wave) {
       this.wave = newWave;
       this.sound.waveUp();
+      this.sprites.setTheme(this._themeForWave());
       if (this.modeId !== 'classic' || this.correct < this.mode.hasBossAt) {
         this._emitWaveBanner(`ВОЛНА ${this.wave}`);
       }
       this.uiDirty = true;
     }
+  }
+
+  // Время суток меняется по волнам: закат → ночь → рассвет → ночь (фон плавно перетекает)
+  _themeForWave() {
+    const cycle = ['dusk', 'night', 'dawn', 'night'];
+    return cycle[(this.wave - 1) % cycle.length];
+  }
+
+  _setBossMusic(on) {
+    if (this.bossMusicOn === on) return;
+    this.bossMusicOn = on;
+    this.sound.musicBoss(on);
+  }
+
+  _syncBossMusic() {
+    this._setBossMusic(this.targets.some((t) => t.alive && t.tier === 'boss'));
   }
 
   _emitWaveBanner(text) {
@@ -809,6 +727,7 @@ export class MathNinjaGame {
   _tick(rawDtMs) {
     const rawSec = rawDtMs / 1000;
     this.ambientTime += rawDtMs;
+    this.sprites.stepFade(rawSec);
 
     // Обновляем живой шарф ниндзя и лёгкий эмбиент всегда (кроме паузы)
     if (this.phase !== 'paused') {
@@ -845,6 +764,12 @@ export class MathNinjaGame {
     // Freeze timer (Морозный Веер)
     if (this.freezeRemainMs > 0) {
       this.freezeRemainMs = Math.max(0, this.freezeRemainMs - rawDtMs);
+    }
+
+    // Таймер бонуса «Ясность»
+    if (this.clarityRemainMs > 0) {
+      this.clarityRemainMs = Math.max(0, this.clarityRemainMs - rawDtMs);
+      if (this.clarityRemainMs === 0) this.sound.clarityOff();
     }
 
     const isFrozen = this.freezeRemainMs > 0;
@@ -897,8 +822,7 @@ export class MathNinjaGame {
       }
     }
 
-    // Кузница
-    this._updateCraft(rawDtMs);
+    this._syncBossMusic();
 
     // Анти-софтлок
     this._softlockGuard();
@@ -913,6 +837,13 @@ export class MathNinjaGame {
       const maxX = this.w - t.r - 16;
       t.x = clamp(t.baseX + sway, minX, maxX);
       t.hitFlash = Math.max(0, t.hitFlash - rawSec);
+
+      // Перемена примера: враг, которого долго не решают, получает новую задачу
+      if (t.morphLeftMs < Infinity) {
+        t.morphLeftMs -= enemyDtSec * 1000;
+        const inFlight = this.flying.some((f) => f.alive && f.value === t.answer);
+        if (t.morphLeftMs <= 0 && !inFlight) this._morphEnemy(t);
+      }
 
       const distRatio = clamp((t.y - killY * 0.55) / (killY * 0.45), 0, 1);
       t.dangerPulse = distRatio;
@@ -977,7 +908,7 @@ export class MathNinjaGame {
   }
 
   _handleCollision(f, t) {
-    const isArtifact = t.tier === 'lotus' || t.tier === 'frost' || t.tier === 'slash';
+    const isArtifact = isArtifactTier(t.tier);
 
     if (f.value === t.answer) {
       // АРТЕФАКТ (не увеличивает счётчик победы над боссом, даёт бонус и комбо!)
@@ -987,7 +918,7 @@ export class MathNinjaGame {
         this.combo++;
         if (this.combo > this.maxCombo) this.maxCombo = this.combo;
         const meta = TIER_META[t.tier];
-        const pts = Math.round(meta.points * this.diff.scoreMult * (f.crafted ? 1.5 : 1.0));
+        const pts = Math.round(meta.points * this.diff.scoreMult);
         this.score += pts;
 
         if (t.tier === 'lotus') {
@@ -1000,7 +931,7 @@ export class MathNinjaGame {
           }
           this.particles.spawnPetals(t.x, t.y, 16, PALETTE.jadeBright);
           this.particles.spawnRing(t.x, t.y, t.r * 3.0, PALETTE.jadeBright, 3, 0.45);
-          this.sound.forgeComplete();
+          this.sound.retry();
         } else if (t.tier === 'frost') {
           this.freezeRemainMs = GAME_CONFIG.freezeDurationMs;
           this.flashColor = PALETTE.ice;
@@ -1009,13 +940,15 @@ export class MathNinjaGame {
           this.particles.spawnRing(t.x, t.y, t.r * 4.2, PALETTE.iceBright, 3.2, 0.52);
           this.particles.spawnFloatText(t.x, t.y, `ЗАМОРОЗКА 3.6с`, PALETTE.iceBright, 1.18);
           this.sound.focusStart();
+        } else if (t.tier === 'sage') {
+          this._activateClarity(t);
         } else {
           // Печать Катаны: рассекает ближайшего к земле обычного врага!
           this.sound.bossCrack();
           this.particles.spawnBurst(t.x, t.y, { count: 22, color: PALETTE.vermilionBright, accent: PALETTE.ivory, speed: 280 });
           this.particles.spawnSlash(t.x, t.y, -0.45, 220 * this.uiScale, PALETTE.ivory, 6);
           const victim = this.targets
-            .filter((e) => e.alive && e.id !== t.id && e.tier !== 'boss' && e.tier !== 'lotus' && e.tier !== 'frost' && e.tier !== 'slash')
+            .filter((e) => e.alive && e.id !== t.id && e.tier !== 'boss' && !isArtifactTier(e.tier))
             .sort((a, b) => b.y - a.y)[0];
           if (victim) {
             victim.alive = false;
@@ -1044,6 +977,7 @@ export class MathNinjaGame {
       this.correct++;
       this.combo++;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+      this.sound.combo(this.combo);
 
       // Заряд Фокуса
       if (!this.focusActive && !this.focusReady) {
@@ -1056,22 +990,16 @@ export class MathNinjaGame {
 
       const meta = TIER_META[t.tier];
       const comboMult = 1 + Math.min(2.0, (this.combo - 1) * 0.25);
-      const craftedMult = f.crafted ? 1.5 : 1.0;
       const quickDraw = this.simTime - t.spawnedAt <= GAME_CONFIG.quickDrawMs;
       const quickBonus = quickDraw ? 50 : 0;
-      const pts = Math.round(meta.points * this.diff.scoreMult * comboMult * craftedMult) + quickBonus;
+      const pts = Math.round(meta.points * this.diff.scoreMult * comboMult) + quickBonus;
       this.score += pts;
 
       // Многофазный босс
-      if (t.tier === 'boss' && t.hp > 1) {
+      if ((t.tier === 'boss' || t.tier === 'kappa') && t.hp > 1) {
         t.hp--;
         t.hitFlash = 0.22;
-        const nextProb = generateProblem({
-          tier: 'boss',
-          wave: this.wave,
-          difficulty: this.diffId,
-          recentExprs: this.recentExprs,
-        });
+        const nextProb = this._makeProblem(t.tier);
         this.recentExprs.push(nextProb.expr);
         t.expr = nextProb.expr;
         t.sub = nextProb.sub || '';
@@ -1079,14 +1007,21 @@ export class MathNinjaGame {
         t.retryGranted = false;
         this._ensureAnswerFor(t);
 
-        this.sound.bossCrack();
+        if (t.tier === 'boss') this.sound.bossCrack();
+        else this.sound.kappaCrack();
         this.hitstopMs = GAME_CONFIG.hitstopBossMs;
         this.shakeAmp = 10;
         this.slashBanner = 0.8;
         this.particles.spawnBurst(t.x, t.y, { count: 26, color: PALETTE.goldBright, accent: PALETTE.vermilionBright, speed: 300 });
         this.particles.spawnRing(t.x, t.y, t.r * 2.5, PALETTE.goldBright, 3.5, 0.45);
         this.particles.spawnSlash(t.x, t.y, rand(-0.7, 0.7), t.r * 3.8, PALETTE.goldBright, 7);
-        this.particles.spawnFloatText(t.x, t.y - t.r * 0.4, `БРОНЯ СБИТА! +${pts}`, PALETTE.goldBright, 1.15);
+        this.particles.spawnFloatText(
+          t.x,
+          t.y - t.r * 0.4,
+          `${t.tier === 'boss' ? 'БРОНЯ СБИТА' : 'ПАНЦИРЬ СБИТ'}! +${pts}`,
+          PALETTE.goldBright,
+          1.15
+        );
       } else {
         // Уничтожение врага
         t.alive = false;
@@ -1112,7 +1047,7 @@ export class MathNinjaGame {
           this.particles.spawnPetals(t.x, t.y, 10, PALETTE.goldBright);
           this.particles.spawnRing(t.x, t.y, t.r * 2.4, PALETTE.gold, 3, 0.42);
           this.particles.spawnSlash(t.x, t.y, Math.atan2(f.vy, f.vx), t.r * 3.4, PALETTE.goldBright, 6);
-          this.particles.spawnFloatText(t.x, t.y, `+${pts}${f.crafted ? ' ★' : ''}`, PALETTE.goldBright, 1.15);
+          this.particles.spawnFloatText(t.x, t.y, `+${pts}`, PALETTE.goldBright, 1.15);
         } else {
           this.sound.hit('basic', this.combo);
           this.hitstopMs = this.combo >= 4 ? GAME_CONFIG.hitstopBasicMs + 10 : GAME_CONFIG.hitstopBasicMs;
@@ -1126,7 +1061,7 @@ export class MathNinjaGame {
           this.particles.spawnPetals(t.x, t.y, 7, PALETTE.vermilionBright);
           this.particles.spawnRing(t.x, t.y, t.r * 2.0, PALETTE.ivory, 2.2, 0.34);
           this.particles.spawnSlash(t.x, t.y, Math.atan2(f.vy, f.vx) + 0.12, t.r * 2.9, PALETTE.ivory, 4.5);
-          this.particles.spawnFloatText(t.x, t.y, `+${pts}${f.crafted ? ' ★' : ''}`, PALETTE.jadeBright, 1.0);
+          this.particles.spawnFloatText(t.x, t.y, `+${pts}`, PALETTE.jadeBright, 1.0);
         }
 
         if (quickDraw) {
@@ -1153,6 +1088,7 @@ export class MathNinjaGame {
       this.uiDirty = true;
     } else {
       // НЕВЕРНОЕ ПОПАДАНИЕ
+      if (this.combo >= 3) this.sound.comboBreak();
       this.sound.wrong();
       this.shakeAmp = 9;
       this.flashColor = PALETTE.vermilion;
@@ -1182,8 +1118,75 @@ export class MathNinjaGame {
     }
   }
 
+  // Смена примера у врага. Старый сюрикен в трее остаётся, новый добавится автоматически.
+  _morphEnemy(t) {
+    const old = t.answer;
+    const oldExpr = t.expr;
+    let prob = this._makeProblem(t.tier);
+    for (let i = 0; i < 6 && (prob.answer === old || prob.expr === oldExpr); i++) {
+      prob = this._makeProblem(t.tier);
+    }
+    this.recentExprs.push(prob.expr);
+    if (this.recentExprs.length > 7) this.recentExprs.shift();
+    t.expr = prob.expr;
+    t.sub = prob.sub || '';
+    t.answer = prob.answer;
+    t.tag = prob.tag;
+    t.retryGranted = false;
+    t.morphLeftMs = this._morphInterval(t.tier);
+    t.morphPopAt = this.simTime;
+    this.morphs++;
+    this._ensureAnswerFor(t);
+    this.sound.morph();
+    this.particles.spawnBurst(t.x, t.y, { count: 10, color: PALETTE.ivoryMuted, accent: PALETTE.ivory, speed: 140 });
+    this.particles.spawnFloatText(t.x, t.y - t.r - 20 * this.uiScale, 'ПЕРЕМЕНА', PALETTE.ivorySoft, 0.82, -40);
+    this.uiDirty = true;
+  }
+
+  // Бонус «Ясность»: все живые примеры становятся простыми на несколько секунд
+  _activateClarity(t) {
+    this.clarityRemainMs = GAME_CONFIG.clarityDurationMs;
+    this.sound.sageChime();
+    this.flashColor = PALETTE.goldBright;
+    this.flashAlpha = 0.14;
+    this.particles.spawnRing(t.x, t.y, t.r * 3.2, PALETTE.goldBright, 3, 0.5);
+    this.particles.spawnBurst(t.x, t.y, { count: 18, color: PALETTE.goldBright, accent: PALETTE.ivory, speed: 230, ink: false });
+    this.particles.spawnFloatText(t.x, t.y, 'ЯСНОСТЬ · 8 с', PALETTE.goldBright, 1.15);
+    for (const e of this.targets) {
+      if (!e.alive || e.id === t.id || e.tier === 'boss') continue;
+      const prob = generateClarityProblem(this.recentExprs);
+      this.recentExprs.push(prob.expr);
+      if (this.recentExprs.length > 7) this.recentExprs.shift();
+      e.expr = prob.expr;
+      e.sub = '';
+      e.answer = prob.answer;
+      e.tag = prob.tag;
+      e.retryGranted = false;
+      e.morphLeftMs = this._morphInterval(e.tier);
+      this._ensureAnswerFor(e);
+    }
+    this.uiDirty = true;
+  }
+
+  // Кольцо сокращается за секунду до перемены: игрок видит, что пример скоро сменится
+  _drawMorphWarning(ctx, t) {
+    if (!(t.morphLeftMs <= GAME_CONFIG.morphWarnMs)) return;
+    const k = Math.max(0, t.morphLeftMs / GAME_CONFIG.morphWarnMs);
+    const r = t.r * (1.18 + 0.5 * k);
+    ctx.save();
+    ctx.globalAlpha = 0.3 + 0.55 * (1 - k);
+    ctx.strokeStyle = PALETTE.goldBright;
+    ctx.lineWidth = 1.6 * this.uiScale;
+    ctx.setLineDash([3 * this.uiScale, 6 * this.uiScale]);
+    ctx.lineDashOffset = -this.simTime * 0.05;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   _handleEnemyBreach(t) {
-    const isArtifact = t.tier === 'lotus' || t.tier === 'frost' || t.tier === 'slash';
+    const isArtifact = isArtifactTier(t.tier);
     if (isArtifact) {
       this.particles.spawnPetals(t.x, this.defenseY - 8, 8, TIER_META[t.tier].color);
       return;
@@ -1222,6 +1225,7 @@ export class MathNinjaGame {
 
   _finishRun(victory) {
     this.phase = 'over';
+    this._setBossMusic(false);
     this.focusActive = false;
     this.focusRemainMs = 0;
 
@@ -1233,7 +1237,6 @@ export class MathNinjaGame {
     if (this.maxCombo > rec.bestCombo) rec.bestCombo = this.maxCombo;
     if (this.wave > rec.bestWave) rec.bestWave = this.wave;
     rec.totalHits += this.hits;
-    rec.totalForged += this.forgedCount;
     if (victory && this.modeId === 'classic') {
       rec.classicCleared++;
       if (!rec.classicBestTimeMs || this.runTimeMs < rec.classicBestTimeMs) {
@@ -1260,7 +1263,7 @@ export class MathNinjaGame {
         wrong: this.wrong,
         maxCombo: this.maxCombo,
         wave: this.wave,
-        forged: this.forgedCount,
+        morphs: this.morphs,
         accuracy,
         timeMs: this.runTimeMs,
         bestScore: rec.bestByMode[this.modeId] || 0,
@@ -1270,7 +1273,7 @@ export class MathNinjaGame {
 
   // Дуга оставшегося окна «быстрого ответа» (+50): тает по часовой стрелке
   _drawQuickDrawRing(ctx, t) {
-    if (t.tier === 'boss' || t.tier === 'lotus' || t.tier === 'frost' || t.tier === 'slash') return;
+    if (t.tier === 'boss' || isArtifactTier(t.tier)) return;
     const left = 1 - (this.simTime - t.spawnedAt) / GAME_CONFIG.quickDrawMs;
     if (left <= 0) return;
     const r = t.r + 7 * this.uiScale;
@@ -1330,6 +1333,7 @@ export class MathNinjaGame {
 
     // 1. Кэшированный фон + живые звёзды, плывущие облака и фонари торо
     ctx.drawImage(bg, 0, 0, this.w, this.h);
+    this.sprites.drawFade(ctx, this.w, this.h);
     this.sprites.drawDynamicBackdrop(ctx, this.w, this.h, this.defenseY, this.ambientTime / 1000);
 
     // 2. Атмосферные лепестки и угольки
@@ -1348,6 +1352,16 @@ export class MathNinjaGame {
       vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
       vig.addColorStop(1, this.freezeRemainMs > 0 ? 'rgba(38, 108, 160, 0.36)' : 'rgba(20, 72, 58, 0.34)');
       ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+
+    // 3b. Золотистая дымка во время «Ясности»
+    if (this.clarityRemainMs > 0) {
+      const fadeK = Math.min(1, this.clarityRemainMs / 900);
+      const cv = ctx.createRadialGradient(this.w * 0.5, this.h * 0.5, Math.min(this.w, this.h) * 0.3, this.w * 0.5, this.h * 0.5, Math.max(this.w, this.h) * 0.8);
+      cv.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      cv.addColorStop(1, `rgba(229, 185, 92, ${(0.2 * fadeK).toFixed(3)})`);
+      ctx.fillStyle = cv;
       ctx.fillRect(0, 0, this.w, this.h);
     }
 
@@ -1375,7 +1389,6 @@ export class MathNinjaGame {
         this.pointerY,
         Boolean(sel),
         locked,
-        Boolean(sel?.crafted),
         this.focusActive,
         this.simTime,
         this.uiScale
@@ -1401,6 +1414,7 @@ export class MathNinjaGame {
       }
       this.sprites.drawEnemy(ctx, t, this.simTime, this.uiScale, t.id === this.lockedEnemyId, this.freezeRemainMs > 0);
       this._drawQuickDrawRing(ctx, t);
+      this._drawMorphWarning(ctx, t);
     }
 
     // 7. Летящие сюрикены
@@ -1444,15 +1458,6 @@ export class MathNinjaGame {
     this.uiDirty = false;
     this.lastUiNotify = this.simTime;
 
-    const c = this.craft;
-    let preview = null;
-    if (c.state === 'building' && c.selFirst !== -1 && c.selOp !== -1) {
-      preview = {
-        a: c.digits[c.selFirst],
-        op: c.ops[c.selOp],
-      };
-    }
-
     this.onStateChange({
       phase: this.phase,
       modeId: this.modeId,
@@ -1469,6 +1474,7 @@ export class MathNinjaGame {
       focusCharge: this.focusCharge,
       focusNeeded: GAME_CONFIG.focusChargeNeeded,
       focusReady: this.focusReady,
+      clarityMs: this.clarityRemainMs,
       focusActive: this.focusActive,
       focusPct: this.focusActive
         ? this.focusRemainMs / GAME_CONFIG.focusDurationMs
@@ -1476,21 +1482,9 @@ export class MathNinjaGame {
       shurikens: this.shurikens.map((s) => ({
         id: s.id,
         value: s.value,
-        crafted: Boolean(s.crafted),
         retryFlash: Boolean(s.retryFlash && this.simTime - s.bornAt < 650),
         selected: s.id === this.selectedId,
       })),
-      craft: {
-        state: c.state,
-        digits: c.digits,
-        ops: c.ops,
-        selFirst: c.selFirst,
-        selOp: c.selOp,
-        pct: c.state === 'offer' ? 100 : c.timerTotalMs > 0 ? Math.round((1 - c.timerMs / c.timerTotalMs) * 100) : 0,
-        remainSec: (c.timerMs / 1000).toFixed(1),
-        resetPulse: c.resetPulse,
-        preview,
-      },
       records: this.store.records,
       muted: this.store.muted,
       highQuality: this.store.highQuality,

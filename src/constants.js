@@ -61,6 +61,7 @@ export const MODES = {
   },
 };
 
+// morphAfterMs — через сколько мс нерешённый враг меняет пример на новый.
 export const DIFFICULTIES = {
   easy: {
     id: 'easy',
@@ -72,6 +73,7 @@ export const DIFFICULTIES = {
     eliteStart: 6,
     eliteCap: 0.32,
     scoreMult: 0.85,
+    morphAfterMs: 9500,
   },
   normal: {
     id: 'normal',
@@ -83,17 +85,20 @@ export const DIFFICULTIES = {
     eliteStart: 4,
     eliteCap: 0.52,
     scoreMult: 1.0,
+    morphAfterMs: 7200,
   },
+  // Мастер смягчён на 5%: скорость врагов ×0.95, интервал появления ÷0.95
   master: {
     id: 'master',
     title: 'Мастер',
-    speedMult: 1.18,
-    spawnInterval: 1480,
+    speedMult: 1.12,
+    spawnInterval: 1560,
     maxActiveCap: 5,
     swiftChance: 0.34,
     eliteStart: 3,
     eliteCap: 0.7,
     scoreMult: 1.35,
+    morphAfterMs: 5800,
   },
 };
 
@@ -103,17 +108,12 @@ export const GAME_CONFIG = {
   trayBaselineMax: 5,
   trayAddProb: 0.56,
   softlockGuardMs: 1800,
+  shurikenMax: 150, // предельное по модулю значение сюрикена
 
   shurikenSpeed: 1320, // px/sec — молниеносный бросок!
   shurikenRotSpeed: 15.0, // rad/sec
   defenseOffsetBase: 112,
   ninjaOffsetBase: 94,
-
-  forgeCooldownMs: 4200,
-  forgeBuildMs: 6000,
-  forgeCap: 150, // запас, чтобы ни один ответ не мог обрезаться!
-  forgeOps: ['+', '−', '×'],
-  forgeSmartProb: 0.78,
 
   focusDurationMs: 2800,
   focusTimeScale: 0.3,
@@ -124,18 +124,30 @@ export const GAME_CONFIG = {
   artifactChance: 0.22,
   artifactMinIntervalMs: 11000,
 
+  clarityDurationMs: 8000, // бонус «Ясность»: все примеры становятся простыми
+  morphWarnMs: 1300, // за это время до перемены примера враг показывает предупреждение
+  kappaHp: 2,
+
   maxDtMs: 42,
   hitstopBasicMs: 24,
   hitstopEliteMs: 48,
   hitstopBossMs: 75,
 };
 
+// Артефакты — не враги: на них не теряются жизни, при пропуске ничего не случается
+export const ARTIFACT_TIERS = new Set(['lotus', 'frost', 'slash', 'sage']);
+export const isArtifactTier = (tier) => ARTIFACT_TIERS.has(tier);
+
 export const TIER_META = {
   basic: { label: 'КАБУТО', baseR: 38, speed: 23, drift: 14, points: 100, color: PALETTE.vermilionBright },
   swift: { label: 'КУНАЙ', baseR: 32, speed: 34, drift: 22, points: 145, color: PALETTE.steelBright },
   elite: { label: 'ОНИ', baseR: 43, speed: 18.5, drift: 12, points: 230, color: PALETTE.goldBright },
   boss: { label: 'СЁГУН', baseR: 58, speed: 12.5, drift: 8, points: 520, color: PALETTE.goldBright },
+  yurei: { label: 'ЮРЭЙ', baseR: 34, speed: 24, drift: 30, points: 190, color: PALETTE.iceBright },
+  tengu: { label: 'ТЭНГУ', baseR: 30, speed: 37, drift: 30, points: 170, color: PALETTE.steelBright },
+  kappa: { label: 'КАППА', baseR: 45, speed: 15, drift: 9, points: 280, color: PALETTE.jadeBright },
   lotus: { label: 'ЛОТОС +1', baseR: 31, speed: 26, drift: 18, points: 260, color: PALETTE.jadeBright },
   frost: { label: 'ЛЁД', baseR: 31, speed: 27, drift: 18, points: 180, color: PALETTE.iceBright },
   slash: { label: 'КАТАНА', baseR: 31, speed: 28, drift: 16, points: 200, color: PALETTE.vermilionBright },
+  sage: { label: 'ЯСНОСТЬ', baseR: 31, speed: 25, drift: 14, points: 160, color: PALETTE.goldBright },
 };

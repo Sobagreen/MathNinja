@@ -1,5 +1,4 @@
 import { GAME_CONFIG } from './constants.js';
-import { evalCraftOp } from './math.js';
 
 const nf = (n) => Math.round(n).toLocaleString('ru-RU');
 
@@ -43,17 +42,9 @@ export class GameUI {
     this.traySlots = [];
     this._initTrayPool();
 
-    // Кузница
-    this.craftPanel = document.getElementById('craftPanel');
-    this.craftDigits = [
-      document.getElementById('craftD0'),
-      document.getElementById('craftD1'),
-      document.getElementById('craftD2'),
-    ];
-    this.craftOps = [document.getElementById('craftOp0'), document.getElementById('craftOp1')];
-    this.craftBar = document.getElementById('craftBar');
-    this.craftHint = document.getElementById('craftHint');
-    this.craftPreview = document.getElementById('craftPreview');
+    // Индикатор бонуса «Ясность»
+    this.clarityChip = document.getElementById('clarityChip');
+    this.clarityVal = document.getElementById('clarityVal');
 
     // Меню
     this.modeBtns = Array.from(document.querySelectorAll('[data-mode]'));
@@ -82,7 +73,7 @@ export class GameUI {
     this.resAcc = document.getElementById('resAcc');
     this.resCombo = document.getElementById('resCombo');
     this.resTime = document.getElementById('resTime');
-    this.resForged = document.getElementById('resForged');
+    this.resMorphs = document.getElementById('resMorphs');
     this.resBest = document.getElementById('resBest');
     this.btnPlayAgain = document.getElementById('btnPlayAgain');
     this.btnResultMenu = document.getElementById('btnResultMenu');
@@ -99,9 +90,7 @@ export class GameUI {
       modeId: '',
       diffId: '',
       recKey: '',
-      craftKey: '',
-      craftBarPct: -1,
-      craftHintText: '',
+      clarityKey: '',
     };
 
     // Счёт плавно «догоняет» значение
@@ -180,13 +169,6 @@ export class GameUI {
     this.btnPlayAgain.addEventListener('click', () => this.h.onRestart());
     this.btnResultMenu.addEventListener('click', () => this.h.onToMenu());
 
-    this.craftDigits.forEach((el, idx) => {
-      el.addEventListener('click', () => this.h.onCraftDigit(idx));
-    });
-    this.craftOps.forEach((el, idx) => {
-      el.addEventListener('click', () => this.h.onCraftOp(idx));
-    });
-
     // Мышиный клик не должен оставлять фокус на кнопке: иначе пробел
     // одновременно жмёт кнопку и бросает сюрикен. Клавиатурный фокус сохраняем.
     document.querySelectorAll('button').forEach((b) => {
@@ -244,7 +226,7 @@ export class GameUI {
     this.resAcc.textContent = `${data.accuracy}%`;
     this.resCombo.textContent = `×${Math.max(1, data.maxCombo)}`;
     this.resTime.textContent = formatTime(data.timeMs);
-    this.resForged.textContent = String(data.forged);
+    this.resMorphs.textContent = String(data.morphs);
     this.resBest.textContent = nf(data.bestScore);
     this.resultOverlay.classList.add('is-open');
   }
@@ -299,7 +281,7 @@ export class GameUI {
   }
 
   _paintShuriken(slot, item, i) {
-    const key = `${item.id}|${item.value}|${item.selected ? 1 : 0}|${item.crafted ? 1 : 0}|${item.retryFlash ? 1 : 0}`;
+    const key = `${item.id}|${item.value}|${item.selected ? 1 : 0}|${item.retryFlash ? 1 : 0}`;
     if (slot.lastKey === key) return;
     const isNew = slot.lastId !== item.id;
     slot.lastKey = key;
@@ -309,7 +291,6 @@ export class GameUI {
     slot.el.className =
       'shuriken-slot' +
       (item.selected ? ' is-selected' : '') +
-      (item.crafted ? ' is-crafted' : '') +
       (item.retryFlash ? ' is-retry' : '');
     if (isNew) {
       slot.el.classList.add('is-enter');
@@ -317,7 +298,7 @@ export class GameUI {
       slot.enterTimer = setTimeout(() => slot.el.classList.remove('is-enter'), 520);
     }
     slot.el.setAttribute('aria-selected', String(item.selected));
-    slot.el.setAttribute('aria-label', `Сюрикен ${item.value}${item.crafted ? ' (кованый)' : ''}`);
+    slot.el.setAttribute('aria-label', `Сюрикен ${item.value}`);
     slot.valEl.textContent = String(item.value);
   }
 
@@ -452,75 +433,13 @@ export class GameUI {
       this._paintShuriken(slot, item, i);
     }
 
-    // Кузница
-    const cr = s.craft;
-    const craftKey = `${cr.state}|${cr.digits.join(',')}|${cr.ops.join(',')}|${cr.selFirst}|${cr.selOp}|${cr.resetPulse ? 1 : 0}`;
-    if (c.craftKey !== craftKey) {
-      c.craftKey = craftKey;
-      this.craftPanel.classList.toggle('is-ready', cr.state === 'offer');
-      this.craftPanel.classList.toggle('is-building', cr.state === 'building');
-      this.craftPanel.classList.toggle('is-cooldown', cr.state === 'cooldown');
-      this.craftPanel.classList.toggle('is-reset', cr.resetPulse);
-
-      const keys = ['Q', 'W', 'E'];
-      this.craftDigits.forEach((el, i) => {
-        const valEl = el.querySelector('.chip-val');
-        valEl.textContent = cr.state === 'cooldown' ? '·' : String(cr.digits[i]);
-        el.disabled = cr.state === 'cooldown';
-        el.classList.toggle('is-selected', cr.state === 'building' && cr.selFirst === i);
-
-        const prevEl = el.querySelector('.chip-res');
-        if (cr.state === 'building' && cr.selFirst === i) {
-          prevEl.textContent = 'отмена';
-          el.classList.remove('is-target');
-        } else if (cr.state === 'building' && cr.selFirst !== -1 && cr.selOp !== -1 && i !== cr.selFirst) {
-          const r = evalCraftOp(cr.digits[cr.selFirst], cr.ops[cr.selOp], cr.digits[i]);
-          const clamped = Math.max(-GAME_CONFIG.forgeCap, Math.min(GAME_CONFIG.forgeCap, r));
-          prevEl.textContent = `= ${clamped}`;
-          el.classList.add('is-target');
-        } else {
-          prevEl.textContent = keys[i];
-          el.classList.remove('is-target');
-        }
-      });
-
-      this.craftOps.forEach((el, i) => {
-        const valEl = el.querySelector('.chip-val');
-        valEl.textContent = cr.state === 'cooldown' ? (i === 0 ? '+' : '×') : cr.ops[i];
-        el.disabled = !(cr.state === 'building' && cr.selFirst !== -1);
-        el.classList.toggle('is-selected', cr.state === 'building' && cr.selOp === i);
-      });
-
-      if (cr.state === 'building' && cr.selFirst !== -1) {
-        const a = cr.digits[cr.selFirst];
-        const op = cr.selOp !== -1 ? cr.ops[cr.selOp] : '?';
-        this.craftPreview.textContent = `${a} ${op} ?`;
-        this.craftPreview.classList.add('is-active');
-      } else if (cr.state === 'offer') {
-        this.craftPreview.textContent = 'цифра → знак → цифра';
-        this.craftPreview.classList.remove('is-active');
-      } else {
-        this.craftPreview.textContent = 'перековка…';
-        this.craftPreview.classList.remove('is-active');
-      }
-    }
-
-    if (c.craftBarPct !== cr.pct) {
-      c.craftBarPct = cr.pct;
-      this.craftBar.style.transform = `scaleX(${Math.max(0, Math.min(100, cr.pct)) / 100})`;
-    }
-
-    const hintText =
-      cr.state === 'cooldown'
-        ? `Новая партия · ${cr.remainSec} с`
-        : cr.state === 'offer'
-          ? 'Готово · выбери цифру (Q / W / E)'
-          : cr.selOp === -1
-            ? `Знак (A / S) · ${cr.remainSec} с`
-            : `Вторая цифра · ${cr.remainSec} с`;
-    if (c.craftHintText !== hintText) {
-      c.craftHintText = hintText;
-      this.craftHint.textContent = hintText;
+    // Бонус «Ясность»: таймер на плашке
+    const clarityLeft = Math.ceil((s.clarityMs || 0) / 1000);
+    const clarityKey = String(clarityLeft);
+    if (c.clarityKey !== clarityKey) {
+      c.clarityKey = clarityKey;
+      this.clarityChip.classList.toggle('is-visible', clarityLeft > 0);
+      this.clarityVal.textContent = `${clarityLeft} с`;
     }
   }
 }

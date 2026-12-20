@@ -40,6 +40,10 @@
           <span id="waveVal" class="hud-v">1</span>
         </div>
 
+        <div id="clarityChip" class="clarity-chip" aria-live="polite">
+          <span class="hud-k">Ясность</span>
+          <span id="clarityVal" class="hud-v">0 с</span>
+        </div>
         <div id="comboChip" class="combo-chip">
           <span class="combo-label">комбо</span>
           <span id="comboVal" class="combo-num">×2</span>
@@ -83,39 +87,6 @@
       <p class="tray-hint">Клик по цели — бросок · 1–8 или ←→ — выбор · ПКМ — сбросить лишний</p>
     </div>
 
-    <!-- Кузница сюрикенов -->
-    <aside id="craftPanel" class="craft-panel is-cooldown" aria-label="Кузница сюрикенов">
-      <div class="craft-head">
-        <span class="craft-title">Кузница</span>
-        <span id="craftPreview" class="craft-preview">перековка…</span>
-      </div>
-      <div class="craft-digits">
-        <button id="craftD0" type="button" class="craft-chip" disabled>
-          <span class="chip-val">·</span>
-          <span class="chip-res">Q</span>
-        </button>
-        <button id="craftD1" type="button" class="craft-chip" disabled>
-          <span class="chip-val">·</span>
-          <span class="chip-res">W</span>
-        </button>
-        <button id="craftD2" type="button" class="craft-chip" disabled>
-          <span class="chip-val">·</span>
-          <span class="chip-res">E</span>
-        </button>
-      </div>
-      <div class="craft-ops">
-        <button id="craftOp0" type="button" class="craft-op" disabled>
-          <span class="chip-val">+</span>
-          <span class="chip-res">A</span>
-        </button>
-        <button id="craftOp1" type="button" class="craft-op" disabled>
-          <span class="chip-val">×</span>
-          <span class="chip-res">S</span>
-        </button>
-      </div>
-      <div class="craft-bar-track"><div id="craftBar" class="craft-bar"></div></div>
-      <div id="craftHint" class="craft-hint">Новая партия · 2.2 с</div>
-    </aside>
   </div>
 
   <!-- Баннер волны -->
@@ -126,6 +97,7 @@
     <div class="menu">
       <p class="eyebrow">Точность ума · скорость клинка</p>
       <h1 id="menuTitle" class="title">Math<br /><span class="title-accent">Ninja</span></h1>
+      <span class="title-stroke" aria-hidden="true"></span>
 
       <h2 class="section-label">Режим</h2>
       <div class="seg seg-modes" role="group" aria-label="Режим">
@@ -177,10 +149,10 @@
           <dl class="help-list">
             <div><dt><kbd>Клик</kbd> <kbd>Space</kbd></dt><dd>Бросок выбранного сюрикена, с упреждением по движущейся цели</dd></div>
             <div><dt><kbd>1–8</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Выбор сюрикена в трее, колесо мыши тоже работает</dd></div>
-            <div><dt><kbd>Q W E</kbd> → <kbd>A S</kbd></dt><dd>Кузница: цифра, знак, цифра. Кованый клинок даёт ×1.5 очков</dd></div>
-            <div><dt>Артефакты</dt><dd>Лотос — +1 жизнь. Веер — заморозка врагов. Катана — срез ближайшего</dd></div>
+            <div><dt>Артефакты</dt><dd>Лотос — +1 жизнь. Веер — заморозка врагов. Катана — срез ближайшего. Медальон — «Ясность» на 8 с: простые примеры</dd></div>
+            <div><dt>Пример меняется</dt><dd>Если долго не ответить, враг получает новый пример. Перед сменой он мигает</dd></div>
             <div><dt><kbd>Shift</kbd></dt><dd>Фокус: замедляет врагов. Копится за три попадания подряд</dd></div>
-            <div><dt><kbd>P</kbd> <kbd>Esc</kbd> <kbd>M</kbd> <kbd>R</kbd></dt><dd>Пауза или отмена кузницы, звук, заново</dd></div>
+            <div><dt><kbd>P</kbd> <kbd>Esc</kbd> <kbd>M</kbd> <kbd>R</kbd></dt><dd>Пауза, звук, заново</dd></div>
           </dl>
         </div>
       </div>
@@ -192,7 +164,7 @@
     <div class="card card-compact">
       <p class="eyebrow">Пауза</p>
       <h2 id="pauseTitle" class="card-title">Передышка</h2>
-      <p class="card-sub">Таймеры и кузница остановлены</p>
+      <p class="card-sub">Таймеры остановлены, музыка приглушена</p>
       <div class="stack-btns">
         <button id="btnResume" type="button" class="btn-primary">Продолжить</button>
         <button id="btnPauseRestart" type="button" class="btn-ghost">Начать заново</button>
@@ -222,7 +194,7 @@
         <div><dt>Точность</dt><dd id="resAcc">100%</dd></div>
         <div><dt>Макс. комбо</dt><dd id="resCombo">×1</dd></div>
         <div><dt>Время</dt><dd id="resTime">0:00</dd></div>
-        <div><dt>Выковано</dt><dd id="resForged">0</dd></div>
+        <div><dt>Смен примера</dt><dd id="resMorphs">0</dd></div>
         <div><dt>Рекорд</dt><dd id="resBest">0</dd></div>
       </dl>
 

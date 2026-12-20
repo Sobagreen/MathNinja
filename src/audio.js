@@ -1,5 +1,13 @@
-// Процедурный звуковой движок (Web Audio API) — японская пентатоника Ин-Сэн, тайко, сталь, кузница
+// Процедурный звуковой движок (Web Audio API): японская пентатоника Ин-Сэн, тайко, бамбук, колокола.
+// Все звуки синтезируются кодом — никаких аудиофайлов. Музыка — в music.js.
+import { MusicPlayer } from './music.js';
+
 const IN_SEN_HZ = [293.66, 311.13, 392.0, 440.0, 523.25, 587.33, 622.25, 783.99, 880.0];
+// Ступени комбо: на них звучит особый «колокольчик» с нарастающей высотой
+const COMBO_STEPS = new Set([3, 5, 8, 12, 16, 20]);
+
+// Небольшой случайный разброс высоты: одинаковые удары не звучат механически
+const jit = () => 0.985 + Math.random() * 0.03;
 
 export class SoundEngine {
   constructor(initialMuted = false) {
@@ -10,6 +18,8 @@ export class SoundEngine {
     this.master = null;
     /** @type {AudioBuffer|null} */
     this.noiseBuf = null;
+    /** @type {MusicPlayer|null} */
+    this.music = null;
   }
 
   unlock() {
@@ -38,6 +48,9 @@ export class SoundEngine {
         for (let i = 0; i < len; i++) {
           data[i] = Math.random() * 2 - 1;
         }
+
+        this.music = new MusicPlayer(this.ctx, this.master);
+        this.music.start();
       } catch {
         this.ctx = null;
       }
@@ -54,6 +67,15 @@ export class SoundEngine {
       this.master.gain.cancelScheduledValues(t);
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.65, t, 0.02);
     }
+  }
+
+  // ---- управление музыкой ----
+  musicBoss(on) {
+    if (this.music) this.music.setBoss(Boolean(on));
+  }
+
+  musicDuck(on) {
+    if (this.music) this.music.setDuck(Boolean(on));
   }
 
   _ready() {
@@ -101,61 +123,60 @@ export class SoundEngine {
     src.stop(t + dur + 0.02);
   }
 
+  // ---- интерфейс ----
   uiClick() {
     this.unlock();
-    this._tone(520, 0.055, 'triangle', 0.075, 0, 320);
+    this._tone(520 * jit(), 0.055, 'triangle', 0.075, 0, 320);
+  }
+
+  bambooKnock() {
+    this.unlock();
+    this._noise(0.05, 'bandpass', 1400, 900, 6, 0.12);
+    this._tone(900 * jit(), 0.09, 'sine', 0.09, 0.005, 600);
+  }
+
+  modeSwitch() {
+    this.unlock();
+    this._tone(587.33 * jit(), 0.14, 'triangle', 0.08, 0, 660);
+    this._tone(880 * jit(), 0.2, 'sine', 0.035, 0.03);
+  }
+
+  pauseIn() {
+    if (!this._ready()) return;
+    this._noise(0.2, 'lowpass', 900, 300, 1.0, 0.1);
+    this._tone(330 * jit(), 0.22, 'sine', 0.08, 0, 220);
+  }
+
+  resumeIn() {
+    if (!this._ready()) return;
+    this._tone(260 * jit(), 0.16, 'sine', 0.08, 0, 392);
   }
 
   selectShuriken() {
     this.unlock();
-    this._tone(980, 0.06, 'sine', 0.07, 0, 1280);
+    this._tone(980 * jit(), 0.06, 'sine', 0.07, 0, 1280);
     this._noise(0.035, 'highpass', 3200, 4800, 1.0, 0.05);
   }
 
   discard() {
     this.unlock();
-    this._tone(240, 0.09, 'triangle', 0.08, 0, 110);
+    this._tone(240 * jit(), 0.09, 'triangle', 0.08, 0, 110);
   }
 
-  throwShuriken(crafted = false) {
+  throwShuriken() {
     this.unlock();
-    this._noise(0.14, 'bandpass', crafted ? 2600 : 1900, crafted ? 680 : 520, 2.2, crafted ? 0.2 : 0.15);
-    if (crafted) {
-      this._tone(1046, 0.11, 'sine', 0.06, 0, 620);
-    }
+    // Свист с лёгким разбросом, чтобы серия бросков не звучала одинаково
+    const f = 1900 * jit();
+    this._noise(0.14, 'bandpass', f, 520 * jit(), 2.2, 0.15);
   }
 
-  forgeStep(step) {
-    this.unlock();
-    const f = step === 1 ? 440 : step === 2 ? 587.33 : 783.99;
-    this._tone(f, 0.08, 'triangle', 0.08, 0, f * 1.02);
-  }
-
-  forgeComplete() {
-    this.unlock();
-    // Металлический звон наковальни + восходящий интервал
-    this._tone(587.33, 0.22, 'triangle', 0.12, 0, 592);
-    this._tone(1174.66, 0.16, 'sine', 0.09, 0.01, 1160);
-    this._tone(880.0, 0.34, 'sine', 0.11, 0.075);
-    this._noise(0.05, 'highpass', 4000, 7000, 1.5, 0.08, 0);
-  }
-
-  forgeReset() {
-    if (!this._ready()) return;
-    this._tone(260, 0.11, 'triangle', 0.06, 0, 175);
-  }
-
-  retry() {
-    if (!this._ready()) return;
-    this._tone(523.25, 0.12, 'sine', 0.075, 0);
-    this._tone(783.99, 0.2, 'sine', 0.075, 0.06);
-  }
-
+  // ---- бой ----
   hit(tier = 'basic', combo = 1) {
     if (!this._ready()) return;
-    const note = IN_SEN_HZ[Math.min(IN_SEN_HZ.length - 1, Math.max(0, combo - 1))];
+    const note = IN_SEN_HZ[Math.min(IN_SEN_HZ.length - 1, Math.max(0, combo - 1))] * jit();
+    const drum = tier === 'elite' ? 0.24 : 0.18;
     // Мягкий барабан тайко
-    this._tone(128, 0.16, 'sine', tier === 'elite' ? 0.24 : 0.18, 0, 46);
+    this._tone(128 * jit(), 0.16, 'sine', drum, 0, 46);
     this._noise(0.07, 'lowpass', 900, 220, 0.8, 0.12);
     // Нота пентатоники
     this._tone(note, tier === 'elite' ? 0.38 : 0.26, 'triangle', 0.15, 0);
@@ -163,14 +184,86 @@ export class SoundEngine {
     if (tier === 'elite') {
       this._tone(note * 1.5, 0.42, 'sine', 0.09, 0.045);
     }
+    if (tier === 'swift') {
+      this._noise(0.05, 'highpass', 5200, 3800, 1.2, 0.06, 0.01);
+    }
+  }
+
+  // Комбо: на ступенях (3, 5, 8, 12…) поднимается «колокольчик», между ними — тихий тик
+  combo(level) {
+    if (!this._ready()) return;
+    const idx = Math.min(IN_SEN_HZ.length - 1, Math.max(0, Math.floor(level / 2) + 2));
+    const f = IN_SEN_HZ[idx] * jit();
+    if (COMBO_STEPS.has(level)) {
+      this._tone(f, 0.5, 'sine', 0.1, 0);
+      this._tone(f * 1.5, 0.4, 'sine', 0.05, 0.05);
+      this._tone(f * 2.01, 0.26, 'triangle', 0.05, 0.1);
+      this._noise(0.08, 'highpass', 6000, 4500, 1.0, 0.05, 0.02);
+    } else {
+      this._tone(f * 0.5, 0.08, 'triangle', 0.06, 0, f * 0.52);
+    }
+  }
+
+  comboBreak() {
+    if (!this._ready()) return;
+    this._tone(420 * jit(), 0.3, 'triangle', 0.09, 0, 170);
+    this._noise(0.22, 'lowpass', 1200, 240, 0.9, 0.09);
+  }
+
+  retry() {
+    if (!this._ready()) return;
+    this._tone(523.25 * jit(), 0.12, 'sine', 0.075, 0);
+    this._tone(783.99 * jit(), 0.2, 'sine', 0.075, 0.06);
+  }
+
+  // Перемена примера: кисть «шуршит» по бумаге и тихо меняет тон
+  morph() {
+    if (!this._ready()) return;
+    this._noise(0.2, 'bandpass', 1800, 600, 1.4, 0.1);
+    this._tone(330 * jit(), 0.16, 'sine', 0.07, 0.04, 262);
+  }
+
+  kappaCrack() {
+    if (!this._ready()) return;
+    this._noise(0.05, 'highpass', 4000, 2500, 1.2, 0.15);
+    this._tone(220 * jit(), 0.22, 'sine', 0.18, 0, 90);
+    this._tone(500 * jit(), 0.09, 'sine', 0.06, 0.04, 900);
+    this._tone(700 * jit(), 0.07, 'sine', 0.04, 0.09, 1200);
+  }
+
+  tenguCaw() {
+    if (!this._ready()) return;
+    this._noise(0.2, 'bandpass', 900, 500, 3.5, 0.13);
+    this._tone(620 * jit(), 0.18, 'sawtooth', 0.04, 0, 380);
+    this._noise(0.22, 'bandpass', 760, 340, 3.5, 0.11, 0.22);
+    this._tone(540 * jit(), 0.22, 'sawtooth', 0.035, 0.22, 300);
+  }
+
+  yureiWhisper() {
+    if (!this._ready()) return;
+    this._noise(0.9, 'bandpass', 900, 2600, 2.5, 0.05);
+    this._tone(330 * jit(), 0.9, 'sine', 0.03, 0.05, 294);
+  }
+
+  // Ясность: звон и восходящий перелив
+  sageChime() {
+    if (!this._ready()) return;
+    const seq = [587.33, 880.0, 1174.66];
+    seq.forEach((f, i) => this._tone(f * jit(), 0.6, 'sine', 0.085, i * 0.08));
+    this._noise(0.25, 'highpass', 3000, 7000, 1.0, 0.03, 0.02);
+  }
+
+  clarityOff() {
+    if (!this._ready()) return;
+    this._tone(880 * jit(), 0.4, 'sine', 0.05, 0, 440);
   }
 
   bossCrack() {
     if (!this._ready()) return;
-    this._tone(110, 0.32, 'sine', 0.28, 0, 38);
+    this._tone(110 * jit(), 0.32, 'sine', 0.28, 0, 38);
     this._noise(0.18, 'bandpass', 1800, 360, 1.8, 0.22);
-    this._tone(440, 0.3, 'sawtooth', 0.06, 0.02, 293);
-    this._tone(622.25, 0.36, 'triangle', 0.11, 0.06);
+    this._tone(440 * jit(), 0.3, 'sawtooth', 0.06, 0.02, 293);
+    this._tone(622.25 * jit(), 0.36, 'triangle', 0.11, 0.06);
   }
 
   bossKill() {
@@ -192,7 +285,7 @@ export class SoundEngine {
 
   miss() {
     if (!this._ready()) return;
-    this._noise(0.1, 'bandpass', 620, 260, 1.6, 0.06);
+    this._noise(0.1, 'bandpass', 620 * jit(), 260, 1.6, 0.06);
   }
 
   focusStart() {
@@ -208,8 +301,8 @@ export class SoundEngine {
 
   waveUp() {
     if (!this._ready()) return;
-    this._tone(392.0, 0.24, 'triangle', 0.1, 0);
-    this._tone(587.33, 0.36, 'sine', 0.1, 0.1);
+    this._tone(392.0 * jit(), 0.24, 'triangle', 0.1, 0);
+    this._tone(587.33 * jit(), 0.36, 'sine', 0.1, 0.1);
   }
 
   victory() {
