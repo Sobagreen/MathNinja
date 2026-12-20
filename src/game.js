@@ -18,6 +18,18 @@ function distToSegmentSq(px, py, x1, y1, x2, y2) {
   return (px - bx) ** 2 + (py - by) ** 2;
 }
 
+/**
+ * Ранг итога: S — безупречно, A — уверенно, B — достойно, C — пора тренироваться.
+ * Учитываем точность, ошибки и победу; без зависимости от конкретного режима.
+ */
+export function gradeRun({ victory, accuracy, wrong }) {
+  const flawless = wrong === 0;
+  if (accuracy >= 92 && flawless) return 'S';
+  if (accuracy >= 80 && (wrong <= 1 || victory)) return 'A';
+  if (accuracy >= 60 || victory) return 'B';
+  return 'C';
+}
+
 export class MathNinjaGame {
   constructor({ canvas, sound, store, onSaveStore, onStateChange, onGameOver, onWaveBanner }) {
     this.canvas = canvas;
@@ -339,13 +351,28 @@ export class MathNinjaGame {
     const idx = this.shurikens.findIndex((s) => s.id === id);
     if (idx === -1) return;
     const removed = this.shurikens[idx];
+
+    // Единственный сюрикен, нужный живой цели, не сбрасываем: он бы сразу вернулся
+    const neededByLive = this.targets.some((t) => t.alive && t.answer === removed.value);
+    const copies = this.shurikens.filter((s) => s.value === removed.value).length;
+    if (neededByLive && copies === 1) {
+      this.sound.miss();
+      this.particles.spawnFloatText(
+        this.ninjaPos.x,
+        this.ninjaPos.y - 60 * this.uiScale,
+        'НУЖЕН В БОЮ',
+        PALETTE.ivorySoft,
+        0.8,
+        -44
+      );
+      return;
+    }
+
     this.shurikens.splice(idx, 1);
     if (this.selectedId === id) {
       this.selectedId = this.shurikens[0] ? this.shurikens[0].id : null;
     }
     this.sound.discard();
-    // Если вдруг удалили единственный ответ — Fair Retry вернёт при необходимости
-    this.maybeGrantRetry(removed.value, true);
     this.uiDirty = true;
     this._emitUI(true);
   }
@@ -1199,8 +1226,10 @@ export class MathNinjaGame {
     this.focusRemainMs = 0;
 
     const rec = this.store.records;
-    const isNewBestScore = this.score > rec.bestScore;
-    if (isNewBestScore) rec.bestScore = this.score;
+    const prevModeBest = rec.bestByMode[this.modeId] || 0;
+    const isNewBestScore = this.score > prevModeBest && this.score > 0;
+    if (isNewBestScore) rec.bestByMode[this.modeId] = this.score;
+    if (this.score > rec.bestScore) rec.bestScore = this.score;
     if (this.maxCombo > rec.bestCombo) rec.bestCombo = this.maxCombo;
     if (this.wave > rec.bestWave) rec.bestWave = this.wave;
     rec.totalHits += this.hits;
@@ -1217,10 +1246,12 @@ export class MathNinjaGame {
     else this.sound.defeat();
 
     const accuracy = this.shotsFired > 0 ? Math.min(100, Math.round((this.hits / this.shotsFired) * 100)) : 0;
+    const grade = gradeRun({ victory, accuracy, wrong: this.wrong });
     this._emitUI(true);
     if (this.onGameOver) {
       this.onGameOver({
         victory,
+        grade,
         modeTitle: this.mode.title,
         diffTitle: this.diff.title,
         score: this.score,
@@ -1232,9 +1263,27 @@ export class MathNinjaGame {
         forged: this.forgedCount,
         accuracy,
         timeMs: this.runTimeMs,
-        bestScore: rec.bestScore,
+        bestScore: rec.bestByMode[this.modeId] || 0,
       });
     }
+  }
+
+  // Дуга оставшегося окна «быстрого ответа» (+50): тает по часовой стрелке
+  _drawQuickDrawRing(ctx, t) {
+    if (t.tier === 'boss' || t.tier === 'lotus' || t.tier === 'frost' || t.tier === 'slash') return;
+    const left = 1 - (this.simTime - t.spawnedAt) / GAME_CONFIG.quickDrawMs;
+    if (left <= 0) return;
+    const r = t.r + 7 * this.uiScale;
+    const start = -Math.PI / 2;
+    ctx.save();
+    ctx.globalAlpha = 0.5 + 0.3 * Math.min(1, left * 4);
+    ctx.strokeStyle = PALETTE.jadeBright;
+    ctx.lineWidth = 2 * this.uiScale;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, r, start, start + Math.PI * 2 * left);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // ---------------- Динамический шарф ниндзя ----------------
@@ -1351,6 +1400,7 @@ export class MathNinjaGame {
         ctx.restore();
       }
       this.sprites.drawEnemy(ctx, t, this.simTime, this.uiScale, t.id === this.lockedEnemyId, this.freezeRemainMs > 0);
+      this._drawQuickDrawRing(ctx, t);
     }
 
     // 7. Летящие сюрикены

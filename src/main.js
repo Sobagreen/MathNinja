@@ -175,5 +175,9 @@ window.addEventListener('keydown', (e) => {
   else if (k === 's') game.craftClickOp(1);
 });
 
-// Экспортируем для отладки (аккуратно)
+// Отладочный доступ к состоянию только по ?debug (для автотестов)
+if (new URLSearchParams(location.search).has('debug')) {
+  window.__mathninja = { game, ui, store };
+}
+
 game._emitUI(true);
