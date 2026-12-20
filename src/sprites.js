@@ -172,10 +172,6 @@ export class SpriteRenderer {
     this._drawFogBand(ctx, w, h * 0.71, h * 0.15, 'rgba(244, 236, 222, 0.05)');
     this._drawMountainLayer(ctx, w, h, defenseY - 10, 20, '#0c1018', 0.96, 4.3);
 
-    // 7. Цветущие ветки сакуры слева и справа сверху
-    this._drawSakuraBranch(ctx, w, h, true);
-    this._drawSakuraBranch(ctx, w, h, false);
-
     // 8. Деревянная терраса додзё с перспективными досками
     const floorGrad = ctx.createLinearGradient(0, defenseY, 0, h);
     floorGrad.addColorStop(0, '#1a1416');
@@ -407,55 +403,6 @@ export class SpriteRenderer {
     ctx.fillRect(-4, -24, 8, 5);
     ctx.fillRect(-3.5, -49, 7, 4.5);
     ctx.fillRect(-2.5, -72, 5, 4);
-    ctx.restore();
-  }
-
-  _drawSakuraBranch(ctx, w, h, isRight) {
-    ctx.save();
-    if (!isRight) {
-      ctx.translate(w, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.strokeStyle = 'rgba(12, 10, 14, 0.94)';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = isRight ? 7 : 5;
-    const y0 = isRight ? h * 0.14 : h * 0.22;
-    ctx.beginPath();
-    ctx.moveTo(w + 12, y0);
-    ctx.quadraticCurveTo(w - 92, y0 + 28, w - 178, y0 + 54);
-    ctx.stroke();
-
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(w - 78, y0 + 24);
-    ctx.quadraticCurveTo(w - 118, y0 - 8, w - 154, y0 - 24);
-    ctx.stroke();
-
-    const blossoms = [
-      [w - 172, y0 + 50, 6],
-      [w - 150, y0 + 42, 5],
-      [w - 126, y0 + 38, 6.5],
-      [w - 102, y0 + 26, 5.5],
-      [w - 152, y0 - 22, 5.5],
-      [w - 128, y0 - 10, 4.8],
-      [w - 96, y0 + 4, 5.2],
-    ];
-    for (const [bx, by, r] of blossoms) {
-      ctx.save();
-      ctx.translate(bx, by);
-      ctx.fillStyle = 'rgba(244, 152, 162, 0.34)';
-      for (let p = 0; p < 5; p++) {
-        ctx.rotate((Math.PI * 2) / 5);
-        ctx.beginPath();
-        ctx.ellipse(0, -r * 0.72, r * 0.48, r * 0.78, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(252, 224, 148, 0.55)';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
     ctx.restore();
   }
 

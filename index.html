@@ -3,58 +3,53 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#080b0f" />
-  <title>Math Ninja — Сумма и Клинок</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <meta name="theme-color" content="#08090c" />
+  <title>Math Ninja — Путь клинка</title>
+  <link rel="stylesheet" href="styles.css?v=4" />
   <style>
-    /* Критический стиль против FOUC и старого кэша */
-    html,body{margin:0;height:100%;overflow:hidden;background:#070a10;color:#f4ecde}
+    /* Критический стиль: фон до загрузки CSS, без вспышки */
+    html,body{margin:0;height:100%;overflow:hidden;background:#08090c;color:#ece6da}
     #gameCanvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-    .overlay:not(.is-open){opacity:0;pointer-events:none}
-    .hud.is-hidden{opacity:0;pointer-events:none}
   </style>
 </head>
 <body data-phase="menu">
   <canvas id="gameCanvas" aria-label="Игровое поле Math Ninja"></canvas>
 
-  <!-- Игровой HUD -->
+  <!-- Игровой интерфейс -->
   <div id="hud" class="hud is-hidden" aria-live="polite">
     <header class="hud-top">
       <div class="hud-left">
-        <div class="hud-card">
-          <span id="progressLabel" class="hud-k">ЦЕЛЬ</span>
+        <div class="hud-cell hud-goal">
+          <span id="progressLabel" class="hud-k">Цель</span>
           <span id="progressVal" class="hud-v">0/12</span>
-          <div class="hud-progress-track">
-            <div id="progressFill" class="hud-progress-fill"></div>
-          </div>
+          <div class="hud-track"><div id="progressFill" class="hud-fill"></div></div>
         </div>
 
-        <div class="hud-card">
-          <span class="hud-k">СЧЁТ</span>
-          <span id="scoreVal" class="hud-v hud-v-gold">0</span>
+        <div class="hud-cell">
+          <span class="hud-k">Счёт</span>
+          <span id="scoreVal" class="hud-v hud-score">0</span>
         </div>
 
-        <div class="hud-card hud-card-row">
-          <div>
-            <span class="hud-k">ЖИЗНИ</span>
-            <div id="livesBox" class="lives-box"></div>
-          </div>
-          <div class="wave-card">
-            <span class="hud-k">ВОЛНА</span>
-            <div id="waveVal" class="hud-v">1</div>
-          </div>
+        <div class="hud-cell">
+          <span class="hud-k">Жизни</span>
+          <div id="livesBox" class="lives-box"></div>
+        </div>
+
+        <div class="hud-cell">
+          <span class="hud-k">Волна</span>
+          <span id="waveVal" class="hud-v">1</span>
         </div>
 
         <div id="comboChip" class="combo-chip">
-          <span class="combo-label">КОМБО</span>
+          <span class="combo-label">комбо</span>
           <span id="comboVal" class="combo-num">×2</span>
         </div>
       </div>
 
       <div class="hud-right">
-        <button id="focusBtn" type="button" class="focus-btn" disabled title="Замедление времени (Shift)">
+        <button id="focusBtn" type="button" class="focus-btn" disabled title="Фокус — Shift">
           <span id="focusFill" class="focus-fill"></span>
-          <span id="focusText" class="focus-text">ФОКУС 0/3</span>
+          <span id="focusText" class="focus-text">Фокус 0/3</span>
         </button>
 
         <button id="btnMute" type="button" class="icon-btn" aria-label="Звук вкл" title="Звук (M)">
@@ -71,7 +66,6 @@
             <rect x="6" y="5" width="4" height="14" rx="1"></rect>
             <rect x="14" y="5" width="4" height="14" rx="1"></rect>
           </svg>
-          <span class="btn-label">Пауза</span>
         </button>
 
         <button id="btnRestart" type="button" class="icon-btn" aria-label="Заново" title="Заново (R)">
@@ -86,14 +80,14 @@
     <!-- Трей сюрикенов -->
     <div class="tray-wrap">
       <div id="tray" class="tray" role="listbox" aria-label="Сюрикены с ответами"></div>
-      <div class="tray-hint">Клик по цели — бросок · 1–8 / ←→ / колесо — выбор · ПКМ — сброс</div>
+      <p class="tray-hint">Клик по цели — бросок · 1–8 или ←→ — выбор · ПКМ — сбросить лишний</p>
     </div>
 
-    <!-- Панель Кузницы (крафт) -->
+    <!-- Кузница сюрикенов -->
     <aside id="craftPanel" class="craft-panel is-cooldown" aria-label="Кузница сюрикенов">
       <div class="craft-head">
         <span class="craft-title">Кузница</span>
-        <span id="craftPreview" class="craft-preview">перековка...</span>
+        <span id="craftPreview" class="craft-preview">перековка…</span>
       </div>
       <div class="craft-digits">
         <button id="craftD0" type="button" class="craft-chip" disabled>
@@ -125,71 +119,69 @@
   </div>
 
   <!-- Баннер волны -->
-  <div id="waveBanner" class="wave-banner" aria-live="assertive">ВОЛНА 1</div>
+  <div id="waveBanner" class="wave-banner" aria-live="assertive"></div>
 
   <!-- Главное меню -->
-  <section id="menuOverlay" class="overlay is-open" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
-    <div class="panel">
-      <div class="brand-row">
-        <div class="hanko-seal" aria-hidden="true">数刃</div>
-        <h1 id="menuTitle" class="game-title">MATH NINJA</h1>
-      </div>
-      <p class="game-tagline">Точность ума · Скорость клинка</p>
+  <section id="menuOverlay" class="overlay menu-screen is-open" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+    <div class="menu">
+      <p class="eyebrow">Точность ума · скорость клинка</p>
+      <h1 id="menuTitle" class="title">Math<br /><span class="title-accent">Ninja</span></h1>
 
-      <div class="section-label">Режим</div>
-      <div class="mode-grid">
+      <h2 class="section-label">Режим</h2>
+      <div class="seg seg-modes" role="group" aria-label="Режим">
+        <span class="seg-thumb" aria-hidden="true"></span>
         <button type="button" class="mode-btn is-active" data-mode="classic" aria-pressed="true">
-          <span class="mode-title">Путь Клинка</span>
-          <span class="mode-badge">12 целей</span>
-          <span class="mode-desc">3 волны и финальный Сёгун</span>
+          <span class="mode-title">Путь клинка</span>
+          <span class="mode-desc">12 целей, три волны и Сёгун</span>
         </button>
         <button type="button" class="mode-btn" data-mode="endless" aria-pressed="false">
-          <span class="mode-title">Ночной Дозор</span>
-          <span class="mode-badge">Рекорд</span>
+          <span class="mode-title">Ночной дозор</span>
           <span class="mode-desc">Бесконечные волны и боссы</span>
         </button>
         <button type="button" class="mode-btn" data-mode="zen" aria-pressed="false">
           <span class="mode-title">Дзэн</span>
-          <span class="mode-badge">Без потерь</span>
-          <span class="mode-desc">Спокойная тренировка</span>
+          <span class="mode-desc">Без жизней, спокойный ритм</span>
         </button>
       </div>
 
-      <div class="section-label">Сложность</div>
-      <div class="diff-row">
+      <h2 class="section-label">Сложность</h2>
+      <div class="seg seg-diff" role="group" aria-label="Сложность">
+        <span class="seg-thumb" aria-hidden="true"></span>
         <button type="button" class="diff-btn" data-diff="easy" aria-pressed="false">Ученик</button>
         <button type="button" class="diff-btn is-active" data-diff="normal" aria-pressed="true">Самурай</button>
         <button type="button" class="diff-btn" data-diff="master" aria-pressed="false">Мастер</button>
       </div>
 
-      <div class="records-bar">
-        <div class="rec-item">
-          <span class="rec-k">Рекорд</span>
-          <span id="recScore" class="rec-v">0</span>
+      <dl class="records">
+        <div>
+          <dt>Рекорд режима</dt>
+          <dd id="recScore">0</dd>
         </div>
-        <div class="rec-item">
-          <span class="rec-k">Макс. комбо</span>
-          <span id="recCombo" class="rec-v">×1</span>
+        <div>
+          <dt>Макс. комбо</dt>
+          <dd id="recCombo">×1</dd>
         </div>
-        <div class="rec-item">
-          <span class="rec-k">Пройдено</span>
-          <span id="recCleared" class="rec-v">0</span>
+        <div>
+          <dt>Пройдено</dt>
+          <dd id="recCleared">0</dd>
         </div>
-      </div>
+      </dl>
 
       <div class="cta-row">
         <button id="btnStart" type="button" class="btn-primary">Начать</button>
-        <button id="btnHelpToggle" type="button" class="btn-secondary" aria-expanded="false">Управление</button>
+        <button id="btnHelpToggle" type="button" class="btn-ghost" aria-expanded="false" aria-controls="helpDrawer">Управление</button>
       </div>
 
       <div id="helpDrawer" class="help-drawer">
-        <div class="help-grid">
-          <span class="kbd">Клик / Space</span><span>Бросок выбранного сюрикена (с упреждением по движущейся цели!)</span>
-          <span class="kbd">1–8 / ←→ / Колесо</span><span>Выбор сюрикена в трее (ПКМ — сбросить лишний)</span>
-          <span class="kbd">Q / W / E → A / S</span><span>Кузница: <b>цифра → знак → цифра</b> = кованый клинок (×1.5 очков)</span>
-          <span class="kbd">Артефакты</span><span><b style="color:#76f0cc">Лотос</b> (+1 жизнь) · <b style="color:#b8e4ff">Веер</b> (заморозка) · <b style="color:#ff666c">Катана</b> (срез врага)</span>
-          <span class="kbd">Shift</span><span>Фокус-клинок: замедляет врагов после серии из 3 попаданий</span>
-          <span class="kbd">P / Esc · M · R</span><span>Пауза (или отмена кузницы) · Звук · Заново</span>
+        <div class="help-inner">
+          <dl class="help-list">
+            <div><dt><kbd>Клик</kbd> <kbd>Space</kbd></dt><dd>Бросок выбранного сюрикена, с упреждением по движущейся цели</dd></div>
+            <div><dt><kbd>1–8</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Выбор сюрикена в трее, колесо мыши тоже работает</dd></div>
+            <div><dt><kbd>Q W E</kbd> → <kbd>A S</kbd></dt><dd>Кузница: цифра, знак, цифра. Кованый клинок даёт ×1.5 очков</dd></div>
+            <div><dt>Артефакты</dt><dd>Лотос — +1 жизнь. Веер — заморозка врагов. Катана — срез ближайшего</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>Фокус: замедляет врагов. Копится за три попадания подряд</dd></div>
+            <div><dt><kbd>P</kbd> <kbd>Esc</kbd> <kbd>M</kbd> <kbd>R</kbd></dt><dd>Пауза или отмена кузницы, звук, заново</dd></div>
+          </dl>
         </div>
       </div>
     </div>
@@ -197,64 +189,50 @@
 
   <!-- Пауза -->
   <section id="pauseOverlay" class="overlay overlay-dark" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
-    <div class="panel panel-compact">
-      <div class="hanko-seal is-large" aria-hidden="true">静</div>
-      <h2 id="pauseTitle" class="game-title" style="font-size:24px; margin-bottom:4px;">ПАУЗА</h2>
-      <p class="game-tagline" style="margin-bottom:8px;">Таймеры и кузница остановлены</p>
+    <div class="card card-compact">
+      <p class="eyebrow">Пауза</p>
+      <h2 id="pauseTitle" class="card-title">Передышка</h2>
+      <p class="card-sub">Таймеры и кузница остановлены</p>
       <div class="stack-btns">
         <button id="btnResume" type="button" class="btn-primary">Продолжить</button>
-        <button id="btnPauseRestart" type="button" class="btn-secondary">Начать заново</button>
-        <button id="btnPauseMenu" type="button" class="btn-secondary">В главное меню</button>
+        <button id="btnPauseRestart" type="button" class="btn-ghost">Начать заново</button>
+        <button id="btnPauseMenu" type="button" class="btn-ghost">В главное меню</button>
       </div>
       <div class="pause-row">
-        <button id="btnPauseMute" type="button" class="btn-secondary">Звук: Вкл</button>
-        <button id="btnToggleQuality" type="button" class="btn-secondary">Графика: Высокая</button>
+        <button id="btnPauseMute" type="button" class="chip-btn">Звук: вкл</button>
+        <button id="btnToggleQuality" type="button" class="chip-btn">Графика: высокая</button>
       </div>
     </div>
   </section>
 
   <!-- Итоги -->
   <section id="resultOverlay" class="overlay overlay-dark" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
-    <div class="panel">
-      <div id="resultSeal" class="hanko-seal is-large" aria-hidden="true">勝</div>
-      <h2 id="resultTitle" class="game-title" style="font-size:26px;">КЛИНОК СВОБОДЕН</h2>
-      <p id="resultSub" class="game-tagline" style="margin-bottom:6px;">Путь Клинка · Самурай</p>
-      <div id="resultBadge" class="result-badge" hidden>Новый рекорд</div>
-
-      <div class="stats-grid">
-        <div class="stat-cell">
-          <span class="stat-k">Счёт</span>
-          <span id="resScore" class="stat-v stat-v-gold">0</span>
-        </div>
-        <div class="stat-cell">
-          <span class="stat-k">Точность</span>
-          <span id="resAcc" class="stat-v">100%</span>
-        </div>
-        <div class="stat-cell">
-          <span class="stat-k">Макс. комбо</span>
-          <span id="resCombo" class="stat-v">×1</span>
-        </div>
-        <div class="stat-cell">
-          <span class="stat-k">Время</span>
-          <span id="resTime" class="stat-v">0:00</span>
-        </div>
-        <div class="stat-cell">
-          <span class="stat-k">Выковано</span>
-          <span id="resForged" class="stat-v">0</span>
-        </div>
-        <div class="stat-cell">
-          <span class="stat-k">Рекорд</span>
-          <span id="resBest" class="stat-v">0</span>
+    <div class="card">
+      <div class="result-head">
+        <div id="resultSeal" class="grade" aria-hidden="true">S</div>
+        <div class="result-titles">
+          <p id="resultSub" class="eyebrow">Путь клинка · Самурай</p>
+          <h2 id="resultTitle" class="card-title">Клинок свободен</h2>
+          <span id="resultBadge" class="result-badge" hidden>Новый рекорд</span>
         </div>
       </div>
 
+      <dl class="stats-grid">
+        <div><dt>Счёт</dt><dd id="resScore" class="is-gold">0</dd></div>
+        <div><dt>Точность</dt><dd id="resAcc">100%</dd></div>
+        <div><dt>Макс. комбо</dt><dd id="resCombo">×1</dd></div>
+        <div><dt>Время</dt><dd id="resTime">0:00</dd></div>
+        <div><dt>Выковано</dt><dd id="resForged">0</dd></div>
+        <div><dt>Рекорд</dt><dd id="resBest">0</dd></div>
+      </dl>
+
       <div class="cta-row">
         <button id="btnPlayAgain" type="button" class="btn-primary">Ещё раз</button>
-        <button id="btnResultMenu" type="button" class="btn-secondary">В меню</button>
+        <button id="btnResultMenu" type="button" class="btn-ghost">В меню</button>
       </div>
     </div>
   </section>
 
-  <script type="module" src="src/main.js?v=3"></script>
+  <script type="module" src="src/main.js?v=4"></script>
 </body>
 </html>

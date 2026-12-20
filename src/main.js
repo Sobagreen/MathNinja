@@ -175,5 +175,24 @@ window.addEventListener('keydown', (e) => {
   else if (k === 's') game.craftClickOp(1);
 });
 
-// Экспортируем для отладки (аккуратно)
+// Android: аппаратная кнопка «Назад». В браузере плагина нет — блок пропускается.
+// Логика: в игре — пауза, на паузе — продолжить, в итогах — в меню, в меню — выход.
+const nativeApp = window.Capacitor?.Plugins?.App;
+if (nativeApp) {
+  nativeApp.addListener('backButton', () => {
+    if (game.phase === 'playing' || game.phase === 'paused') {
+      game.togglePause();
+    } else if (game.phase === 'over') {
+      game.returnToMenu();
+    } else {
+      nativeApp.exitApp();
+    }
+  });
+}
+
+// Отладочный доступ к состоянию только по ?debug (для автотестов)
+if (new URLSearchParams(location.search).has('debug')) {
+  window.__mathninja = { game, ui, store };
+}
+
 game._emitUI(true);
