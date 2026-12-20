@@ -1,0 +1,22 @@
+{
+  "name": "mathninja",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Math Ninja — игра на устный счёт с клинком и сюрикенами",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:www": "node scripts/build-www.mjs",
+    "android:sync": "node scripts/build-www.mjs && cap sync android",
+    "android:open": "cap open android",
+    "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run android:sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1"
+  }
+}

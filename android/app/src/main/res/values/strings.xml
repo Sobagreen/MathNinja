@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Math Ninja</string>
+    <string name="title_activity_main">Math Ninja</string>
+    <string name="package_name">ru.mathninja.game</string>
+    <string name="custom_url_scheme">ru.mathninja.game</string>
+</resources>

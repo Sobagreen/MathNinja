@@ -1,0 +1,12 @@
+{
+  "appId": "ru.mathninja.game",
+  "appName": "Math Ninja",
+  "webDir": "www",
+  "backgroundColor": "#08090c",
+  "android": {
+    "backgroundColor": "#08090c",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
