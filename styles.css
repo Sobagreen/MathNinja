@@ -170,6 +170,27 @@ body[data-phase="over"] #gameCanvas {
   color: var(--paper);
 }
 
+/* Тушевая черта под заголовком: «проводится» кистью при появлении меню */
+.title-stroke {
+  display: block;
+  width: 168px;
+  height: 3px;
+  margin: 10px 0 18px 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--vermilion, #d64a3e) 0%, rgba(214, 74, 62, 0.15) 100%);
+  transform-origin: left center;
+  animation: strokeDraw 1.1s var(--ease, ease-out) 0.25s both;
+}
+
+@keyframes strokeDraw {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-stroke { animation: none; }
+}
+
 .title-accent {
   font-style: italic;
   color: var(--vermilion-hi);
@@ -724,6 +745,29 @@ body[data-phase="over"] #gameCanvas {
   opacity: 1;
 }
 
+/* Ясность — таймер бонуса, появляется слева от комбо */
+.clarity-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 0;
+  padding: 7px 0;
+  margin-right: -8px;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  color: var(--jade-hi, #8fd6b0);
+  transition: max-width 0.5s var(--ease), opacity 0.35s var(--ease), padding 0.5s var(--ease);
+}
+
+.clarity-chip.is-visible {
+  max-width: 180px;
+  padding: 7px 14px;
+  margin-right: 0;
+  border-right: 1px solid var(--line);
+  opacity: 1;
+}
+
 .combo-chip.is-hot .combo-num {
   color: var(--vermilion-hi);
 }
@@ -924,16 +968,6 @@ body[data-phase="over"] #gameCanvas {
   box-shadow: 0 10px 22px -12px rgba(214, 74, 62, 0.65);
 }
 
-.shuriken-slot.is-crafted {
-  border-color: rgba(200, 161, 88, 0.45);
-}
-
-.shuriken-slot.is-crafted.is-selected {
-  border-color: var(--brass-hi);
-  background: rgba(200, 161, 88, 0.12);
-  box-shadow: 0 10px 22px -12px rgba(200, 161, 88, 0.55);
-}
-
 .shuriken-slot.is-enter {
   animation: slotIn 0.5s var(--ease) both;
 }
@@ -970,18 +1004,6 @@ body[data-phase="over"] #gameCanvas {
   stroke-width: 1.5;
 }
 
-.shuriken-slot.is-crafted .shuriken-svg .blade-light {
-  fill: var(--brass-hi);
-}
-
-.shuriken-slot.is-crafted .shuriken-svg .blade-shade {
-  fill: #7d5f2a;
-}
-
-.shuriken-slot.is-crafted .shuriken-svg .hub {
-  stroke: rgba(200, 161, 88, 0.55);
-}
-
 .shuriken-val {
   position: relative;
   z-index: 2;
@@ -994,10 +1016,6 @@ body[data-phase="over"] #gameCanvas {
   font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--paper);
-}
-
-.shuriken-slot.is-crafted .shuriken-val {
-  color: var(--brass-hi);
 }
 
 .shuriken-key {
@@ -1013,130 +1031,6 @@ body[data-phase="over"] #gameCanvas {
   color: var(--paper-3);
 }
 
-/* ==========================================================================
-   Кузница
-   ========================================================================== */
-
-.craft-panel {
-  position: absolute;
-  right: 16px;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  width: 232px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  pointer-events: auto;
-  transition: border-color 0.5s var(--ease), box-shadow 0.5s var(--ease), opacity 0.4s var(--ease);
-}
-
-.craft-panel.is-ready {
-  border-color: rgba(108, 199, 166, 0.45);
-  box-shadow: 0 0 0 1px rgba(108, 199, 166, 0.08), 0 16px 34px -20px rgba(108, 199, 166, 0.45);
-}
-
-.craft-panel.is-building {
-  border-color: rgba(200, 161, 88, 0.5);
-}
-
-.craft-panel.is-cooldown {
-  opacity: 0.86;
-}
-
-.craft-panel.is-reset {
-  animation: nudge 0.5s var(--ease);
-}
-
-.craft-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 0 2px;
-}
-
-.craft-title {
-  font-family: var(--serif);
-  font-size: 16px;
-  color: var(--paper);
-}
-
-.craft-preview {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--paper-3);
-  white-space: nowrap;
-  transition: color 0.3s var(--ease);
-}
-
-.craft-preview.is-active {
-  color: var(--brass-hi);
-}
-
-.craft-digits,
-.craft-ops {
-  display: grid;
-  gap: 6px;
-}
-
-.craft-digits {
-  grid-template-columns: repeat(3, 1fr);
-  margin-bottom: 6px;
-}
-
-.craft-ops {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-.craft-chip,
-.craft-op {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 8px 4px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--tint);
-  transition: transform 0.3s var(--ease), border-color 0.3s var(--ease), background-color 0.3s var(--ease), opacity 0.3s var(--ease);
-}
-
-.craft-op {
-  padding: 6px 4px;
-}
-
-.craft-chip:not(:disabled):hover,
-.craft-op:not(:disabled):hover {
-  border-color: var(--line-2);
-  transform: translateY(-1px);
-}
-
-.craft-chip:not(:disabled):active,
-.craft-op:not(:disabled):active {
-  transform: scale(0.95);
-}
-
-.craft-chip:disabled,
-.craft-op:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-
-.craft-chip.is-selected,
-.craft-op.is-selected {
-  border-color: var(--brass-hi);
-  background: rgba(200, 161, 88, 0.12);
-}
-
-.craft-chip.is-target {
-  border-color: rgba(108, 199, 166, 0.6);
-}
-
 .chip-val {
   font-family: var(--mono);
   font-size: 18px;
@@ -1146,48 +1040,11 @@ body[data-phase="over"] #gameCanvas {
   color: var(--paper);
 }
 
-.craft-op .chip-val {
-  font-family: var(--serif);
-  font-size: 17px;
-  color: var(--brass-hi);
-}
-
 .chip-res {
   font-family: var(--mono);
   font-size: 9.5px;
   line-height: 1;
   color: var(--paper-3);
-}
-
-.craft-bar-track {
-  height: 2px;
-  margin-top: 10px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.craft-bar {
-  width: 100%;
-  height: 100%;
-  transform-origin: 0 50%;
-  transform: scaleX(0);
-  background: var(--brass);
-  transition: transform 0.3s linear;
-}
-
-.craft-panel.is-ready .craft-bar {
-  background: var(--jade);
-}
-
-.craft-hint {
-  margin-top: 8px;
-  font-size: 11px;
-  color: var(--paper-3);
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ==========================================================================
@@ -1358,18 +1215,6 @@ body[data-phase="over"] #gameCanvas {
 
   .tray-hint {
     display: none;
-  }
-
-  .craft-panel {
-    right: 12px;
-    bottom: 104px;
-    width: 176px;
-    padding: 10px;
-  }
-
-  .craft-chip,
-  .craft-op {
-    padding: 6px 3px;
   }
 
   .menu-screen {
