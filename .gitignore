@@ -1,0 +1,24 @@
+# Зависимости и сборка
+node_modules/
+www/
+
+# Android: сборочные файлы (APK создаются локально или в CI)
+android/app/build/
+android/build/
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/capacitor-cordova-android-plugins/
+
+# Подписи и ключи — никогда не коммитим
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties
+
+# Системные файлы
+.DS_Store
+*.log
